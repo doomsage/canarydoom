@@ -6,6 +6,8 @@ import approvals as A
 import journal as J
 import mgmt_api as m
 A_FLAG = os.environ.get('FLAGPILOT_FLAG', 'checkout_v2')
+# demo-scale bake time (code default for a real deployment is 1800s)
+os.environ.setdefault('FLAGPILOT_MIN_BAKE_S', '20')
 
 app = Flask(__name__)
 _worker = None
@@ -17,8 +19,12 @@ def start_worker():
     with _lock:
         if _worker and _worker.poll() is None:
             return
-        _worker = subprocess.Popen([sys.executable, 'worker.py'],
-                                   stdout=open('worker.log', 'a'), stderr=subprocess.STDOUT)
+        try:
+            _worker = subprocess.Popen([sys.executable, 'worker.py'],
+                                       stdout=open('worker.log', 'a'), stderr=subprocess.STDOUT)
+        except Exception as e:
+            J.append('supervisor', 'worker_spawn_error', {'error': str(e)})
+            raise
 
 def watchdog():
     global _restarts
@@ -94,8 +100,15 @@ function describe(a){
 }
 async function tick(){
   if (busy) return;
-  const r = await fetch('/api/approval/'+aid); const a = await r.json();
+  const r = await fetch('/api/approval/'+aid);
   const s = document.getElementById('s'); const b = document.getElementById('b');
+  if (r.status === 404){
+    document.getElementById('act').innerHTML = 'Unknown approval';
+    document.getElementById('meta').innerHTML = '';
+    s.className='status st-bad'; s.textContent='This link is invalid or has expired'; b.style.display='none';
+    return;
+  }
+  const a = await r.json();
   document.getElementById('act').innerHTML = describe(a);
   document.getElementById('meta').innerHTML =
     '<div class="row"><span class="k">environment</span><span class="v">'+esc(a.environment)+'</span></div>'+
@@ -122,6 +135,58 @@ tick(); setInterval(tick, 2000);
 def home():
     return app.redirect('/dashboard')
 
+
+def _validate_stage(d):
+    """Reject malformed or non-actionable proposals at stage time, before any
+    approval link exists. The worker re-validates at execution; this is the
+    first of two gates."""
+    inc = d['incident_id']
+    if not isinstance(inc, str) or not (1 <= len(inc) <= 120):
+        return jsonify(error='incident_id must be a string of 1..120 chars'), 400
+    if d['flag'] != A_FLAG:
+        return jsonify(error=f"unknown flag: {d['flag']}"), 400
+    try:
+        names = {e.get('name') for e in m.environments()}
+    except Exception:
+        names = None
+    if names is not None and d['environment'] not in names:
+        return jsonify(error=f"unknown environment: {d['environment']}"), 400
+    act = d['action']
+    if not isinstance(act, dict) or act.get('kind') != 'set_rollout_pct':
+        return jsonify(error='action.kind must be set_rollout_pct'), 400
+    pct = act.get('pct')
+    if isinstance(pct, bool) or not isinstance(pct, int) or not (0 <= pct <= 100):
+        return jsonify(error='action.pct must be an int in 0..100'), 400
+    ttl = d.get('ttl_seconds', 900)
+    if isinstance(ttl, bool) or not isinstance(ttl, int) or not (5 <= ttl <= 3600):
+        return jsonify(error='ttl_seconds must be an int in 5..3600'), 400
+    try:
+        live = m.intent_hash(m.segment())
+    except Exception as e:
+        return jsonify(error=f'cannot read live config: {e}'), 503
+    if d['expected_config_hash'] != live:
+        return jsonify(error='CONFIG_HASH_MISMATCH', live=live[:16]), 409
+    import policy_engine as P
+    try:
+        P.validate_proposal(pct, time.time(), J.latest_result_ts() or 0,
+                            _recent_unique_ids(), d['environment'])
+    except P.Refusal as e:
+        J.append(d['incident_id'], 'refused', {'reason': f'POLICY: {e}', 'action': d['action']})
+        return jsonify(error=f'POLICY_REFUSED: {e}'), 403
+    except Exception as e:
+        return jsonify(error=f'policy check unavailable: {e}'), 503
+    return None
+
+
+def _recent_unique_ids(window_s=3600):
+    # distinct identities in the demo app's recent telemetry; the policy engine's
+    # minimum-sample rule reads this, so it is real evidence, not a constant
+    import urllib.request as U
+    app_base = os.environ.get('APP_BASE', 'https://flagpilot-2dtm.onrender.com')
+    with U.urlopen(f'{app_base}/events?since={time.time() - window_s}', timeout=20) as r:
+        ev = json.load(r).get('events', [])
+    return len({e.get('identity') for e in ev})
+
 @app.route('/api/stage', methods=['POST'])
 def stage():
     """Create an approval for an intended change. The caller must have read the
@@ -132,6 +197,9 @@ def stage():
     missing = [k for k in need if k not in d]
     if missing:
         return jsonify(error=f'missing: {missing}'), 400
+    err = _validate_stage(d)
+    if err:
+        return err
     aid = A.create(d['incident_id'], d['flag'], d['environment'],
                    d['action'], d['expected_config_hash'],
                    ttl_seconds=int(d.get('ttl_seconds', 900)))
@@ -272,7 +340,7 @@ async function refresh(){
     const pct = s.current_pct;
     document.getElementById('pct').textContent = pct + '%';
     document.getElementById('barfill').style.width = pct + '%';
-    if (s.cohort) document.getElementById('cohort').textContent = 'cohort: ' + s.cohort.enabled_count + ' / ' + s.cohort.identities + ' identities';
+    if (s.cohort && s.cohort.enabled_count !== undefined) document.getElementById('cohort').textContent = 'cohort: ' + s.cohort.enabled_count + ' / ' + s.cohort.identities + ' identities';
     document.getElementById('hash').textContent = 'hash ' + s.config_hash.slice(0,10);
     document.getElementById('meta').textContent = s.flag + ' / ' + s.environment;
     const d = document.getElementById('delta');
@@ -290,7 +358,7 @@ async function refresh(){
       ? s.pending_approvals.map(a => '<div class="appr">\u23F3 <b>' + esc(a.action.kind) + ' \u2192 ' + a.action.pct + '%</b> \u00B7 <a href="/approve/' + a.approval_id + '">open approval</a> \u00B7 ttl ' + Math.round(a.ttl) + 's</div>').join('')
       : '<span class="mut">none</span>';
     document.getElementById('timeline').innerHTML = s.journal.slice().reverse().map(e =>
-      '<div class="e"><span class="t">' + fmtTime(e.ts) + '</span><span class="k k-' + e.kind + '">' + e.kind + '</span> ' + esc(e.incident_id) +
+      '<div class="e"><span class="t">' + fmtTime(e.ts) + '</span><span class="k k-' + String(e.kind).replace(/[^a-z0-9_-]/gi, '') + '">' + esc(e.kind) + '</span> ' + esc(e.incident_id) +
       '<div class="p">' + esc(JSON.stringify(e.payload)).slice(0, 220) + '</div></div>').join('');
   } catch(e) { /* transient */ }
 }
@@ -365,8 +433,10 @@ def _cohort_cached():
 def api_plan():
     import agent as AG
     goal = (request.get_json(force=True) or {}).get('goal', '')
-    if not goal:
+    if not isinstance(goal, str) or not goal.strip():
         return jsonify(error='goal required'), 400
+    if len(goal) > 2000:
+        return jsonify(error='goal too long (max 2000 chars)'), 400
     p = AG.plan(goal)
     return jsonify(p)
 
@@ -385,7 +455,8 @@ def page(aid):
 @app.route('/api/approval/<aid>')
 def status(aid):
     a = A.get(aid)
-    if not a: abort(404)
+    if not a:
+        return jsonify(error='unknown_approval'), 404
     return jsonify(approval_id=aid, incident_id=a['incident_id'], flag=a['flag'],
                    environment=a['environment'], action=json.loads(a['action']),
                    action_hash=a['action_hash'][:16],
@@ -396,9 +467,14 @@ def status(aid):
 
 @app.route('/api/approval/<aid>/approve', methods=['POST'])
 def do_approve(aid):
+    a = A.get(aid)
+    if not a:
+        return jsonify(ok=False, error='unknown_approval'), 404
     ok = A.approve(aid)
-    J.append(A.get(aid)['incident_id'], 'approved' if ok else 'approve_failed', {'approval_id': aid})
-    return jsonify(ok=ok)
+    J.append(a['incident_id'], 'approved' if ok else 'approve_failed', {'approval_id': aid})
+    if not ok:
+        return jsonify(ok=False, error='not_approvable: expired, refused or already used'), 409
+    return jsonify(ok=True)
 
 @app.route('/api/kill-worker', methods=['POST'])
 def kill_worker():

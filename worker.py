@@ -60,7 +60,13 @@ def _execute_write(incident_id, p):
 def execute(approval):
     incident_id = approval['incident_id']
     action = json.loads(approval['action'])
-    pct = action['pct']
+    # second gate: never write an action that could not have passed stage validation
+    pct = action.get('pct')
+    if (action.get('kind') != 'set_rollout_pct' or isinstance(pct, bool)
+            or not isinstance(pct, int) or not (0 <= pct <= 100)):
+        A.refuse(approval['approval_id'], 'INVALID_ACTION')
+        log(incident_id, 'refused', reason='INVALID_ACTION', action=action)
+        return
     try:
         seg = m.segment()
         h = m.intent_hash(seg)

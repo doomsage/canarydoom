@@ -21,6 +21,18 @@ def segment():
     segs = r.json()['results'] if isinstance(r.json(), dict) else r.json()
     return next(s for s in segs if s['name'] == SEGMENT_NAME)
 
+def environments():
+    r = requests.get(f'{API}/environments/?project={PID}', headers=H, timeout=20)
+    r.raise_for_status()
+    j = r.json()
+    return j['results'] if isinstance(j, dict) else j
+
+def env_key(environment_name):
+    env = next((e for e in environments() if e.get('name') == environment_name), None)
+    if not env:
+        raise RuntimeError(f'environment not found: {environment_name}')
+    return env['api_key']
+
 def intent_hash(seg):
     body = {'name': seg['name'], 'description': seg.get('description'),
             'rules': seg['rules']}
@@ -82,25 +94,23 @@ def feature():
     feats = r.json()['results'] if isinstance(r.json(), dict) else r.json()
     return next(f for f in feats if f['name'] == FLAG_NAME)
 
-def identity_overrides(feature_id):
+def identity_overrides(feature_id, environment_name):
     f = feature()
     # Flagsmith marks flags that have identity overrides; the edge-identities
     # list is paged per environment, so use the flag's marker first.
     if not f.get('num_identity_overrides'):
         return []
-    envs = requests.get(f'{API}/environments/?project={PID}', headers=H, timeout=20).json()
-    env_key = (envs['results'] if isinstance(envs, dict) else envs)[0]['api_key']
-    r = requests.get(f'{API}/environments/{env_key}/edge-identities/?feature={feature_id}',
+    key = env_key(environment_name)
+    r = requests.get(f'{API}/environments/{key}/edge-identities/?feature={feature_id}',
                      headers=H, timeout=20)
     if r.status_code != 200:
         return [{'unreadable': True}]
     return r.json().get('results', [])
 
-def feature_states():
-    envs = requests.get(f'{API}/environments/?project={PID}', headers=H, timeout=20).json()
-    env_key = (envs['results'] if isinstance(envs, dict) else envs)[0]['api_key']
+def feature_states(environment_name):
+    key = env_key(environment_name)
     f = feature()
-    r = requests.get(f'{API}/environments/{env_key}/featurestates/?feature={f["id"]}',
+    r = requests.get(f'{API}/environments/{key}/featurestates/?feature={f["id"]}',
                      headers=H, timeout=20)
     r.raise_for_status()
     return r.json()['results'] if isinstance(r.json(), dict) else r.json()

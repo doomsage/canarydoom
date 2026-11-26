@@ -197,7 +197,10 @@ def checkout():
 
 @app.route('/events')
 def events():
-    since = float(request.args.get('since', '0'))
+    try:
+        since = float(request.args.get('since', '0'))
+    except (TypeError, ValueError):
+        return jsonify(error='since must be a number (unix seconds)'), 400
     c = db()
     rows = c.execute('SELECT request_id,ts,identity,endpoint,flag_enabled,timeout_ms,latency_ms,status,error FROM events WHERE ts>? ORDER BY ts LIMIT 5000', (since,)).fetchall()
     c.close()
@@ -208,7 +211,11 @@ def events():
 @app.route('/cohort-probe')
 def cohort_probe():
     # What does THIS instance currently see? Evaluate the synthetic identity set.
-    n = int(request.args.get('n', '300'))
+    try:
+        n = int(request.args.get('n', '300'))
+    except ValueError:
+        return jsonify(error='n must be an integer'), 400
+    n = max(1, min(n, 1000))
     on = []
     for i in range(1, n + 1):
         ident = f'user_{i:03d}'

@@ -32,6 +32,13 @@ def latest_kind(incident_id):
     rows = read(incident_id)
     return rows[-1]['kind'] if rows else None
 
+def latest_result_ts():
+    # wall-clock of the most recent executed change, for policy bake-time checks
+    c = _c()
+    r = c.execute("SELECT MAX(ts) FROM journal WHERE kind='result'").fetchone()
+    c.close()
+    return r[0] if r and r[0] else None
+
 def find_interrupted():
     # incidents whose last journal entry is 'intent' or 'executing' (write started, no result)
     c = _c()

@@ -2,7 +2,7 @@
 # rules; a human approves. The agent module has NO write credential path: its
 # only way to change anything is stage(), which creates a bound approval on the
 # control plane. All numbers in a plan come from tool calls, never from the LLM.
-import json, os, re, time, urllib.request
+import json, os, re, time, urllib.request, urllib.error
 import agent_tools as T
 import mgmt_api as m
 
@@ -83,15 +83,25 @@ def stage(p, incident_id=None, ttl_seconds=900):
     action = p.get('proposed_action')
     if not action:
         return {'staged': False, 'reason': 'plan has no proposed_action'}
-    seg = m.segment()
-    h = m.intent_hash(seg)
+    try:
+        seg = m.segment()
+        h = m.intent_hash(seg)
+    except Exception as e:
+        return {'staged': False, 'reason': f'cannot read live config: {e}'}
     incident_id = incident_id or f'agent-{int(time.time())}'
     data = json.dumps({'incident_id': incident_id, 'flag': T.FLAG_NAME,
                        'environment': 'Development', 'action': action,
                        'expected_config_hash': h, 'ttl_seconds': ttl_seconds}).encode()
     req = urllib.request.Request(f'{CONTROL_BASE}/api/stage', data=data, method='POST',
                                  headers={'Content-Type': 'application/json'})
-    out = json.load(urllib.request.urlopen(req, timeout=30))
+    try:
+        out = json.load(urllib.request.urlopen(req, timeout=30))
+    except urllib.error.HTTPError as e:
+        try: msg = json.load(e).get('error', str(e))
+        except Exception: msg = str(e)
+        return {'staged': False, 'reason': f'refused by control plane: {msg}'}
+    except Exception as e:
+        return {'staged': False, 'reason': f'stage failed: {e}'}
     return {'staged': True, 'incident_id': incident_id, 'approval_url': out['url'],
             'approval_id': out['approval_id'], 'config_hash': h}
 
