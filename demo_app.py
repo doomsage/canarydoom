@@ -2,7 +2,7 @@
 # Server-side SDK, LOCAL evaluation. Each request evaluates once; the exact result
 # is stamped on the telemetry event. Never evaluate twice per request.
 import os, time, uuid, json, sqlite3, threading
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, render_template_string
 import flagsmith
 
 DB = os.environ.get('FLAGPILOT_DB', 'flagpilot.db')
@@ -48,6 +48,79 @@ LANDING = """<!doctype html>
      separate service. Approvals are single-use, expiring links a human opens on their phone:
      nothing changes the flag without one.</p>
   <p><small>Built with Flagsmith. AI assistance (Instinct) disclosed; all code explained by the author.</small></p>
+</main>
+</body>
+</html>
+"""
+
+
+CHECKOUT_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlagPilot checkout</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 20px 48px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; }
+  .flag { font-size: 13px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+  .on { background: #dcfce7; color: #166534; }
+  .off { background: #e2e8f0; color: #475569; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 12px 0; }
+  .card h2 { font-size: 15px; margin: 0 0 8px; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 6px; background: #e2e8f0; color: #475569; }
+  .live { background: #38bdf8; color: #fff; }
+  .row { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
+  .row:last-child { border-bottom: 0; }
+  .err { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+  .muted { color: #64748b; font-size: 13px; }
+  form { margin: 16px 0; display: flex; gap: 8px; }
+  input { flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+  button { padding: 10px 16px; border: 0; border-radius: 8px; background: #0f172a; color: #fff; font-size: 15px; }
+  a { color: #0369a1; }
+</style>
+</head>
+<body>
+<main>
+  <div class="topbar">
+    <h1>Checkout</h1>
+    <span class="flag {{ 'on' if enabled else 'off' }}">checkout_v2: {{ 'ON' if enabled else 'OFF' }}</span>
+  </div>
+  <p class="muted">Identity <b>{{ identity }}</b>, request <code>{{ request_id[:8] }}</code>, {{ latency_ms }} ms.</p>
+  {% if error %}
+  <div class="card err"><b>Failed (HTTP {{ status }})</b><br>{{ error }}</div>
+  {% endif %}
+  <div class="card">
+    <h2>Served to you <span class="badge live">{{ 'v2 (treatment)' if enabled else 'v1 (control)' }}</span></h2>
+    {% if enabled %}
+    <div class="row"><span>Payment flow</span><b>New one-page checkout</b></div>
+    <div class="row"><span>Upstream timeout</span><b>{{ timeout_ms }} ms</b></div>
+    <div class="row"><span>Recommendation engine</span><b>Enabled</b></div>
+    {% else %}
+    <div class="row"><span>Payment flow</span><b>Classic 3-step checkout</b></div>
+    <div class="row"><span>Upstream timeout</span><b>Default (2000 ms)</b></div>
+    <div class="row"><span>Recommendation engine</span><b>Disabled</b></div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>The other side of the flag</h2>
+    {% if enabled %}
+    <div class="row"><span>Payment flow</span><span>Classic 3-step checkout</span></div>
+    <div class="row"><span>Upstream timeout</span><span>Default (2000 ms)</span></div>
+    {% else %}
+    <div class="row"><span>Payment flow</span><span>New one-page checkout</span></div>
+    <div class="row"><span>Upstream timeout</span><span>Configured by flag value</span></div>
+    {% endif %}
+    <p class="muted">Users outside the rollout cohort see this version. FlagPilot moves identities
+       between the two by changing the flag percentage in Flagsmith, with human approval.</p>
+  </div>
+  <form method="get" action="/checkout">
+    <input name="identity" placeholder="Try identity, e.g. user_042" value="{{ identity if identity != 'anonymous' else '' }}">
+    <button type="submit">Check</button>
+  </form>
+  <p class="muted"><a href="/">&larr; FlagPilot home</a> &middot; <a href="/checkout?identity={{ identity }}&format=json">JSON</a></p>
 </main>
 </body>
 </html>
@@ -115,7 +188,11 @@ def checkout():
     c.commit(); c.close()
     body = {'request_id': rid, 'identity': identity, 'checkout_v2': enabled}
     if err: body['error'] = err
-    return jsonify(body), status
+    if request.args.get('format') == 'json':
+        return jsonify(body), status
+    return render_template_string(CHECKOUT_PAGE, identity=identity, enabled=enabled,
+                                  timeout_ms=timeout_ms, error=err, status=status,
+                                  request_id=rid, latency_ms=round(lat, 1)), status
 
 
 @app.route('/events')

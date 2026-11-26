@@ -13,7 +13,7 @@ def worker(ids):
         for i in ids:
             if time.time() >= stop: break
             try:
-                r = requests.get(f'{BASE}/checkout', params={'identity': i}, timeout=5)
+                r = requests.get(f'{BASE}/checkout', params={'identity': i, 'format': 'json'}, timeout=5)
                 counts['ok' if r.status_code == 200 else 'err'] += 1
             except Exception:
                 counts['err'] += 1
