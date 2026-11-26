@@ -1,0 +1,9 @@
+.env
+deploy_key
+deploy_key.pub
+venv/
+__pycache__/
+flagpilot.db*
+c25.json
+cohort_now.json
+*.log

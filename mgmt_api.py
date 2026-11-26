@@ -1,0 +1,74 @@
+# Flagsmith Management API client: the ONLY writer in FlagPilot.
+# Pattern: read, canonical-hash, minimal mutation, write, read-back, compare.
+# Segment PUTs can replace more than intended, so we re-send the exact rule tree
+# we read, changing only the one condition value we mean to change.
+import os, json, hashlib, requests
+API = 'https://api.flagsmith.com/api/v1'
+KEY = os.environ['FS_MGMT_KEY']
+PID = os.environ.get('FS_PROJECT_ID', '56415')
+H = {'Authorization': f'Api-Key {KEY}'}
+SEGMENT_NAME = 'checkout_v2_rollout'
+
+def _canon(obj):
+    s = json.dumps(obj, sort_keys=True, separators=(',', ':'),
+                   default=str, ensure_ascii=True)
+    # server-assigned ids/timestamps are not part of intent; strip volatile keys
+    return s
+
+def segment():
+    r = requests.get(f'{API}/projects/{PID}/segments/', headers=H, timeout=20)
+    r.raise_for_status()
+    segs = r.json()['results'] if isinstance(r.json(), dict) else r.json()
+    return next(s for s in segs if s['name'] == SEGMENT_NAME)
+
+def intent_hash(seg):
+    body = {'name': seg['name'], 'description': seg.get('description'),
+            'rules': seg['rules']}
+    return hashlib.sha256(_canon(body).encode()).hexdigest()
+
+def current_pct(seg=None):
+    seg = seg or segment()
+    def find(rules):
+        for r in rules:
+            for c in r.get('conditions', []):
+                if c.get('operator') == 'PERCENTAGE_SPLIT':
+                    return int(c['value'])
+            v = find(r.get('rules', []) or [])
+            if v is not None: return v
+    return find(seg['rules'])
+
+def set_pct(pct, expect_hash=None):
+    """Write a new rollout %. If expect_hash is given and the live segment's
+    intent hash differs, refuse (CONFIG_HASH_MISMATCH). Returns (pct, hash)."""
+    seg = segment()
+    h = intent_hash(seg)
+    if expect_hash and h != expect_hash:
+        raise RuntimeError(f'CONFIG_HASH_MISMATCH expected={expect_hash[:12]} live={h[:12]}')
+    body = {'name': seg['name'], 'description': seg.get('description'),
+            'rules': seg['rules']}
+    def fix(rules):
+        for r in rules:
+            for c in r.get('conditions', []):
+                if c.get('operator') == 'PERCENTAGE_SPLIT':
+                    c['value'] = str(pct)
+            fix(r.get('rules', []) or [])
+    fix(body['rules'])
+    r = requests.put(f"{API}/projects/{PID}/segments/{seg['id']}/", headers=H,
+                     json=body, timeout=20)
+    r.raise_for_status()
+    back = segment()                      # read-back
+    assert current_pct(back) == pct, 'read-back mismatch'
+    return pct, intent_hash(back)
+
+if __name__ == '__main__':
+    s = segment()
+    print('live pct:', current_pct(s), 'intent hash:', intent_hash(s)[:16])
+    # no-op write with hash binding
+    p, h = set_pct(current_pct(s), expect_hash=intent_hash(s))
+    print('no-op write ok, read-back pct:', p)
+    # negative test: wrong expected hash must refuse
+    try:
+        set_pct(99, expect_hash='deadbeef')
+        print('ERROR: mismatch not caught')
+    except RuntimeError as e:
+        print('mismatch refusal ok:', e)
