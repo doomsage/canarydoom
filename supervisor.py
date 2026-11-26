@@ -321,8 +321,10 @@ DASH = '''<!doctype html>
   <div class="card" id="agentcard" style="border-color:#38bdf8">
    <h2>Release agent</h2>
    <input id="goal" placeholder="e.g. raise checkout_v2 rollout to 20%" value="">
+   <div style="display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 4px">
    <button class="btn" onclick="plan()" id="planbtn">Analyze &amp; plan</button>
-   <button class="btn ghost" onclick="rootCause()" id="rcbtn" style="margin-left:8px">Why are errors happening?</button>
+   <button class="btn ghost" onclick="rootCause()" id="rcbtn">Why are errors happening?</button>
+   </div>
    <div id="rcout" style="display:none;margin-top:14px"></div>
    <div id="planout" style="display:none">
     <div class="lbl">Verified facts</div><ul class="plist fact" id="facts"></ul>
@@ -367,7 +369,7 @@ async function refresh(){
     document.getElementById('appr').innerHTML = s.pending_approvals.length
       ? s.pending_approvals.map(a => '<div class="appr">\u23F3 <b>' + esc(a.action.kind) + ' \u2192 ' + a.action.pct + '%</b> \u00B7 <a href="/approve/' + a.approval_id + '">open approval</a> \u00B7 ttl ' + Math.round(a.ttl) + 's</div>').join('')
       : '<span class="mut">none</span>';
-    document.getElementById('timeline').innerHTML = s.journal.slice().reverse().map(e =>
+    document.getElementById('timeline').innerHTML = !s.journal.length ? '<div class="mut">No events yet. Run the agent above and every step (staged, approved, snapshot, applied, recovery) is recorded here.</div>' : s.journal.slice().reverse().map(e =>
       '<div class="e"><span class="t">' + fmtTime(e.ts) + '</span><span class="k k-' + String(e.kind).replace(/[^a-z0-9_-]/gi, '') + '">' + esc(e.kind) + '</span> ' + esc(e.incident_id) +
       '<div class="p">' + esc(JSON.stringify(e.payload)).slice(0, 220) + '</div></div>').join('');
   } catch(e) { /* transient */ }
