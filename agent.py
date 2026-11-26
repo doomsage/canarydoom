@@ -8,7 +8,7 @@ import mgmt_api as m
 
 CONTROL_BASE = os.environ.get('CONTROL_BASE', 'https://flagpilot-control.onrender.com')
 GEMINI_KEY = os.environ.get('GEMINI_API_KEY')
-GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.0-flash')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
 
 SCHEMA_HINT = (
     'Reply with strict JSON only: {"facts": [..], "assumptions": [..], '
