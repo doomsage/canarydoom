@@ -8,6 +8,11 @@ APP_BASE = os.environ.get('APP_BASE', 'https://flagpilot-2dtm.onrender.com')
 MIN_REQ = int(os.environ.get('GATE_MIN_REQ', '40'))
 MIN_IDS = int(os.environ.get('GATE_MIN_IDS', '20'))
 ERR_ABS = float(os.environ.get('ERR_ABS', '0.02'))   # post-recovery error rate must be <= 2%
+# Flagsmith segment/config edits take ~10-20s to propagate into the app's local-eval
+# environment document. Judging recovery inside that window measures the lag, not the
+# change, so no verdict before GRACE_S after the change; lag errors dilute below the
+# threshold as clean telemetry accumulates, while a real failure keeps erroring.
+GRACE_S = int(os.environ.get('RECOVERY_GRACE_S', '30'))
 
 def fetch_events(since):
     with urllib.request.urlopen(f'{APP_BASE}/events?since={since}', timeout=30) as r:
@@ -21,7 +26,7 @@ def verify(change_ts, max_wait_s=180, poll_s=15):
         events = fetch_events(change_ts)
         v2 = [e for e in events if e['flag_enabled'] == 1]
         all_ids = {e['identity'] for e in events}
-        if len(events) >= MIN_REQ and len(all_ids) >= MIN_IDS:
+        if len(events) >= MIN_REQ and len(all_ids) >= MIN_IDS and time.time() - change_ts >= GRACE_S:
             errs = sum(1 for e in events if (e.get('status') or 200) >= 500)
             err_rate = errs / len(events)
             v2_errs = sum(1 for e in v2 if (e.get('status') or 200) >= 500)
