@@ -43,7 +43,7 @@ def watchdog():
 PAGE = '''<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlagPilot approval</title>
+<title>FlagPilot approval</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="FlagPilot is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="FlagPilot, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">
 <style>
  * { box-sizing: border-box; }
  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; min-height: 100vh;
@@ -259,7 +259,7 @@ def stage():
 DASH = '''<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlagPilot</title>
+<title>FlagPilot dashboard</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="FlagPilot is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="FlagPilot, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">
 <style>
  * { box-sizing: border-box; }
  body { font-family: -apple-system, system-ui, sans-serif; margin: 0;
