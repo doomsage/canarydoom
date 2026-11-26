@@ -48,6 +48,24 @@ SHELL_CSS = """
   .hero h1 { color:#fff; font-size:30px; } .hero p { color:#94a3b8; margin:0 0 14px; line-height:1.55; }
   .btn { display:inline-block; padding:11px 18px; border-radius:11px; background:linear-gradient(135deg,var(--sky),var(--ind)); color:#0b1220; font-weight:800; text-decoration:none; font-size:14px; }
   footer { margin-top:28px; font-size:12px; color:var(--mut); text-align:center; }
+
+  main > * { animation: up .6s cubic-bezier(.22,1,.36,1) both; } main > *:nth-child(2) { animation-delay:.05s } main > *:nth-child(3) { animation-delay:.1s } main > *:nth-child(4) { animation-delay:.15s } main > *:nth-child(5) { animation-delay:.2s }
+  @keyframes up { from { opacity:0; transform: translateY(14px) scale(.99); } to { opacity:1; transform:none; } }
+  .hero { position:relative; overflow:hidden; } .hero::before { content:''; position:absolute; width:340px; height:340px; right:-90px; top:-120px; background: radial-gradient(circle, rgba(56,189,248,.35), transparent 65%); animation: glow 7s ease-in-out infinite alternate; }
+  @keyframes glow { from { transform: translate(0,0) scale(1); } to { transform: translate(-30px,20px) scale(1.2); } }
+  .hero > * { position:relative; }
+  .btn, button { transition: transform .15s cubic-bezier(.22,1,.36,1), box-shadow .2s, filter .2s; cursor:pointer; }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(56,189,248,.45); filter: brightness(1.06); }
+  .btn:active, button:active { transform: translateY(1px) scale(.96); }
+  input { transition: border-color .2s, box-shadow .2s; } input:focus { outline:none; border-color:#38bdf8 !important; box-shadow:0 0 0 4px rgba(56,189,248,.18); }
+  .stat { transition: transform .2s, box-shadow .2s; } .stat:hover { transform: translateY(-2px); box-shadow:0 8px 22px rgba(15,23,42,.07); }
+  a.tile:active { transform: scale(.985); }
+  .chips span { transition: transform .15s, border-color .15s; } .chips span:hover { transform: translateY(-2px); border-color:#38bdf8; }
+  .dots i { animation: dpop .5s cubic-bezier(.34,1.56,.64,1) both; animation-delay: calc(var(--i) * 3ms); transition: transform .12s; } .dots i:hover { transform: scale(1.5); }
+  @keyframes dpop { from { transform: scale(0); } to { transform: scale(1); } }
+  tr { transition: background .15s; } tbody tr:hover, table tr:hover td { background:#f8fafc; }
+  .pill { letter-spacing:.2px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 """
 NAV = """<nav><a class="brand" href="/"><span class="logo">F</span>FlagPilot</a>
  <a class="l {{ 'on' if cur=='checkout' }}" href="/checkout">Checkout</a>
@@ -58,7 +76,8 @@ def page(title, body_tpl, cur='', **ctx):
     tpl = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
            '<meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }} - FlagPilot</title>'
            '<style>' + SHELL_CSS + '</style></head><body><main>' + NAV + body_tpl +
-           '<footer>FlagPilot &middot; built for Toggle Wars with Flagsmith &middot; AI assistance (Instinct) disclosed</footer></main></body></html>')
+           '<footer>FlagPilot &middot; built for Toggle Wars with Flagsmith &middot; AI assistance (Instinct) disclosed</footer></main>'
+           '<script>document.querySelectorAll(".stat b").forEach(function(el){var m=el.textContent.trim().match(/^(\\d+(?:\\.\\d+)?)(%?)$/);if(!m||matchMedia("(prefers-reduced-motion: reduce)").matches)return;var to=parseFloat(m[1]),dec=m[1].indexOf(".")>-1?1:0,t0=performance.now();(function f(n){var k=Math.min(1,(n-t0)/900),e=1-Math.pow(1-k,3);el.textContent=(to*e).toFixed(dec)+m[2];if(k<1)requestAnimationFrame(f)})(t0)});</script></body></html>')
     return render_template_string(tpl, title=title, cur=cur, **ctx)
 def wants_html():
     if request.args.get('format') == 'json': return False
@@ -108,6 +127,15 @@ CHECKOUT_PAGE = """<!doctype html>
   input { flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
   button { padding: 10px 16px; border: 0; border-radius: 8px; background: #0f172a; color: #fff; font-size: 15px; }
   a { color: #0369a1; }
+  .card { animation: up .6s cubic-bezier(.22,1,.36,1) both; transition: transform .2s, box-shadow .2s; box-shadow: 0 1px 2px rgba(15,23,42,.04); } .card:nth-of-type(2) { animation-delay:.08s }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(15,23,42,.07); }
+  @keyframes up { from { opacity:0; transform: translateY(14px) scale(.99); } to { opacity:1; transform:none; } }
+  .flag { transition: transform .2s; } .flag:hover { transform: scale(1.06); }
+  .badge.live { box-shadow: 0 0 0 0 rgba(56,189,248,.6); animation: ring 2.2s infinite; } @keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(56,189,248,.5); } 70%,100% { box-shadow: 0 0 0 8px rgba(56,189,248,0); } }
+  button { transition: transform .15s cubic-bezier(.22,1,.36,1), box-shadow .2s; cursor:pointer; } button:hover { transform: translateY(-2px); box-shadow:0 8px 20px rgba(15,23,42,.25); } button:active { transform: translateY(1px) scale(.96); }
+  input { transition: border-color .2s, box-shadow .2s; } input:focus { outline:none; border-color:#38bdf8; box-shadow:0 0 0 4px rgba(56,189,248,.18); }
+  .row { transition: background .15s; } .row:hover { background:#f8fafc; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
@@ -293,7 +321,7 @@ def cohort_probe():
         return page('Cohort', """<h1>Rollout cohort</h1><p class="sub">Each square is one test identity. Blue squares currently get the new checkout (v2). Assignment is stable: raising the percentage only adds identities.</p>
         <div class="grid g3"><div class="stat"><span>Identities</span><b>{{ n }}</b></div><div class="stat"><span>On v2</span><b>{{ k }}</b></div>
         <div class="stat"><span>Share</span><b>{{ pct }}%</b></div></div>
-        <div class="card"><div class="dots">{% for i in ids %}<i class="{{ 'on' if i in onset }}" title="{{ i }}"></i>{% endfor %}</div></div>
+        <div class="card"><div class="dots">{% for i in ids %}<i class="{{ 'on' if i in onset }}" style="--i:{{ loop.index }}" title="{{ i }}"></i>{% endfor %}</div></div>
         <p class="muted">JSON: <a href="/cohort-probe?format=json">/cohort-probe?format=json</a></p>""",
         cur='cohort', n=n, k=len(on), pct=round(100*len(on)/n,1), ids=allids, onset=onset)
     return jsonify(identities=n, enabled_count=len(on), sample=on[:5])

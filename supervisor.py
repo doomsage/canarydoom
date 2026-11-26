@@ -79,6 +79,19 @@ PAGE = '''<!doctype html>
           letter-spacing: .5px; box-shadow: 0 8px 24px rgba(56,189,248,.35); }
  button:active { transform: scale(.98); }
  button:disabled { background: #334155; color: #64748b; box-shadow: none; cursor: default; }
+ .card { animation: cardin .7s cubic-bezier(.22,1,.36,1) both; }
+ @keyframes cardin { from { opacity: 0; transform: translateY(22px) scale(.96); } to { opacity: 1; transform: none; } }
+ .logo { box-shadow: 0 6px 22px rgba(56,189,248,.35); }
+ button { transition: transform .15s cubic-bezier(.22,1,.36,1), box-shadow .2s, filter .2s; }
+ button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 34px rgba(56,189,248,.5); filter: brightness(1.07); }
+ button:active:not(:disabled) { transform: translateY(1px) scale(.97); box-shadow: 0 3px 10px rgba(56,189,248,.3); }
+ button.busy::before { content:''; display:inline-block; width:16px; height:16px; margin-right:10px; vertical-align:-3px; border:3px solid currentColor; border-right-color:transparent; border-radius:50%; animation: spin .7s linear infinite; }
+ @keyframes spin { to { transform: rotate(360deg); } }
+ .st-done { animation: pop .55s cubic-bezier(.34,1.56,.64,1); }
+ @keyframes pop { 0% { transform: scale(.8); opacity:.4; } 100% { transform: scale(1); opacity:1; } }
+ .action .pct { display:inline-block; filter: drop-shadow(0 4px 18px rgba(56,189,248,.4)); }
+ .meta .row { transition: background .2s; } .meta .row:hover { background: rgba(56,189,248,.06); }
+ @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style></head><body>
 <div class="card">
  <div class="brand"><div class="logo">F</div><b>FlagPilot</b><span class="sub">human approval</span></div>
@@ -125,9 +138,9 @@ async function tick(){
 }
 async function approve(){
   busy = true;
-  document.getElementById('b').disabled = true;
+  const bb = document.getElementById('b'); bb.disabled = true; bb.classList.add('busy'); bb.textContent = 'Approving...';
   await fetch('/api/approval/'+aid+'/approve', {method:'POST'});
-  busy = false; tick();
+  busy = false; bb.classList.remove('busy'); bb.textContent = 'APPROVE'; tick();
 }
 tick(); setInterval(tick, 2000);
 </script></body></html>'''
@@ -286,6 +299,39 @@ DASH = '''<!doctype html>
  .pill { font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; }
  .ok { background: rgba(52,211,153,.14); color: #34d399; }
  .bad { background: rgba(248,113,113,.14); color: #f87171; }
+ body::before { content:''; position: fixed; inset: -20%; z-index: 0; pointer-events: none;
+   background: radial-gradient(520px 380px at 18% 12%, rgba(56,189,248,.10), transparent 70%), radial-gradient(560px 420px at 85% 70%, rgba(129,140,248,.10), transparent 70%);
+   animation: drift 22s ease-in-out infinite alternate; }
+ @keyframes drift { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-3%,2%,0) scale(1.08); } }
+ header, .steps, .wrap { position: relative; z-index: 1; }
+ .card { transition: border-color .25s, transform .25s cubic-bezier(.22,1,.36,1), box-shadow .25s; animation: rise .6s cubic-bezier(.22,1,.36,1) both; }
+ .col:nth-child(2) .card { animation-delay: .08s; } .card:nth-child(2) { animation-delay: .1s; } .card:nth-child(3) { animation-delay: .2s; }
+ .card:hover { border-color: #475569; transform: translateY(-2px); box-shadow: 0 14px 40px rgba(0,0,0,.35); }
+ @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+ .step { transition: transform .2s, border-color .2s; } .step:hover { transform: translateY(-2px); border-color: #38bdf8; }
+ .logo { box-shadow: 0 6px 22px rgba(56,189,248,.35); }
+ .dot { box-shadow: 0 0 0 0 rgba(52,211,153,.6); animation: ring 2s infinite; }
+ @keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.55); } 70%,100% { box-shadow: 0 0 0 9px rgba(52,211,153,0); } }
+ .big { filter: drop-shadow(0 6px 28px rgba(56,189,248,.35)); font-variant-numeric: tabular-nums; letter-spacing: -2px; }
+ .bar > div { position: relative; overflow: hidden; }
+ .bar > div::after { content:''; position:absolute; inset:0; background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.35) 50%, transparent 80%); transform: translateX(-100%); animation: sweep 3.2s ease-in-out infinite; }
+ @keyframes sweep { to { transform: translateX(100%); } }
+ input { transition: border-color .2s, box-shadow .2s; } input:focus { outline: none; border-color: #38bdf8; box-shadow: 0 0 0 4px rgba(56,189,248,.18); }
+ .btn { transition: transform .15s cubic-bezier(.22,1,.36,1), box-shadow .2s, filter .2s, opacity .2s; box-shadow: 0 6px 20px rgba(56,189,248,.22); }
+ .btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(56,189,248,.38); filter: brightness(1.06); }
+ .btn.ghost { box-shadow: none; } .btn.ghost:hover:not(:disabled) { border-color: #38bdf8; color: #fff; box-shadow: 0 8px 24px rgba(56,189,248,.15); }
+ .btn:active:not(:disabled) { transform: translateY(1px) scale(.96); box-shadow: 0 2px 8px rgba(56,189,248,.2); }
+ .btn.done { animation: pop .45s cubic-bezier(.34,1.56,.64,1); }
+ @keyframes pop { 0% { transform: scale(.85); } 100% { transform: scale(1); } }
+ .skel { display:inline-block; border-radius: 8px; background: linear-gradient(100deg, #1e293b 30%, #334155 50%, #1e293b 70%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; color: transparent !important; -webkit-text-fill-color: transparent; }
+ @keyframes shimmer { to { background-position: -200% 0; } }
+ .tl .e { animation: none; } .tl .e.new { animation: slidein .6s cubic-bezier(.22,1,.36,1), flash 2.4s ease-out; }
+ @keyframes flash { 0% { background: rgba(56,189,248,.18); } 100% { background: transparent; } }
+ .appr { animation: rise .5s cubic-bezier(.22,1,.36,1); }
+ .plist li { animation: rise .45s cubic-bezier(.22,1,.36,1) both; } .plist li:nth-child(2) { animation-delay:.05s } .plist li:nth-child(3) { animation-delay:.1s } .plist li:nth-child(4) { animation-delay:.15s } .plist li:nth-child(5) { animation-delay:.2s }
+ .chip { transition: transform .2s; } .chip:hover { transform: scale(1.04); }
+ .tl::-webkit-scrollbar { width: 6px; } .tl::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+ @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style></head><body>
 <header>
  <div class="logo">F</div><h1>FlagPilot</h1>
@@ -301,7 +347,7 @@ DASH = '''<!doctype html>
  <div class="col">
   <div class="card">
    <h2>Rollout &middot; <span id="flag">checkout_v2</span></h2>
-   <div class="pct-row"><span class="big" id="pct">-</span><span class="delta" id="delta"></span></div>
+   <div class="pct-row"><span class="big skel" id="pct">00%</span><span class="delta" id="delta"></span></div>
    <div class="bar"><div id="barfill" style="width:0%"></div></div>
    <div class="barlbl"><span id="cohort">cohort: -</span><span id="hash">-</span></div>
    <div class="mut" id="meta"></div>
@@ -317,7 +363,7 @@ DASH = '''<!doctype html>
   </div>
   <div class="card">
    <h2>Audit timeline</h2>
-   <div class="tl" id="timeline">loading...</div>
+   <div class="tl" id="timeline"><div class="e"><span class="skel" style="width:90%;height:12px"></span><br><span class="skel" style="width:60%;height:10px;margin-top:6px"></span></div><div class="e"><span class="skel" style="width:80%;height:12px"></span><br><span class="skel" style="width:50%;height:10px;margin-top:6px"></span></div></div>
   </div>
  </div>
  <div class="col agent">
@@ -347,15 +393,27 @@ DASH = '''<!doctype html>
 <script>
 let lastPlan = null, lastPct = null;
 function esc(s){ const d = document.createElement('div'); d.textContent = String(s); return d.innerHTML; }
+function tween(el, to, fmt){
+  const from = parseFloat(el.dataset.v || '0'); el.dataset.v = String(to);
+  if (from === to || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), dur = 900;
+  function step(now){
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(Math.round(from + (to - from) * e));
+    if (k < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+const seen = new Set(); let firstLoad = true;
 async function j(u, opt){ const r = await fetch(u, opt); return r.json(); }
 function fmtTime(ts){ return new Date(ts*1000).toLocaleTimeString(); }
 async function refresh(){
   try {
     const s = await j('/api/dashboard-state');
     const pct = s.current_pct;
-    document.getElementById('pct').textContent = pct + '%';
+    const pe = document.getElementById('pct'); pe.classList.remove('skel'); tween(pe, pct, v => v + '%');
     document.getElementById('barfill').style.width = pct + '%';
-    if (s.cohort && s.cohort.enabled_count !== undefined) document.getElementById('cohort').textContent = 'cohort: ' + s.cohort.enabled_count + ' / ' + s.cohort.identities + ' identities';
+    if (s.cohort && s.cohort.enabled_count !== undefined) { const ce = document.getElementById('cohort'); ce.dataset.n = s.cohort.identities; tween(ce, s.cohort.enabled_count, v => 'cohort: ' + v + ' / ' + ce.dataset.n + ' identities'); }
     document.getElementById('hash').textContent = 'hash ' + s.config_hash.slice(0,10);
     document.getElementById('meta').textContent = s.flag + ' / ' + s.environment;
     const d = document.getElementById('delta');
@@ -372,9 +430,9 @@ async function refresh(){
     document.getElementById('appr').innerHTML = s.pending_approvals.length
       ? s.pending_approvals.map(a => '<div class="appr">\u23F3 <b>' + esc(a.action.kind) + ' \u2192 ' + a.action.pct + '%</b> \u00B7 <a href="/approve/' + a.approval_id + '">open approval</a> \u00B7 ttl ' + Math.round(a.ttl) + 's</div>').join('')
       : '<span class="mut">none</span>';
-    document.getElementById('timeline').innerHTML = !s.journal.length ? '<div class="mut">No events yet. Run the agent above and every step (staged, approved, snapshot, applied, recovery) is recorded here.</div>' : s.journal.slice().reverse().map(e =>
-      '<div class="e"><span class="t">' + fmtTime(e.ts) + '</span><span class="k k-' + String(e.kind).replace(/[^a-z0-9_-]/gi, '') + '">' + esc(e.kind) + '</span> ' + esc(e.incident_id) +
-      '<div class="p">' + esc(JSON.stringify(e.payload)).slice(0, 220) + '</div></div>').join('');
+    document.getElementById('timeline').innerHTML = !s.journal.length ? '<div class="mut">No events yet. Run the agent above and every step (staged, approved, snapshot, applied, recovery) is recorded here.</div>' : s.journal.slice().reverse().map(e => { const key = e.incident_id + '|' + e.seq + '|' + e.kind; const fresh = !firstLoad && !seen.has(key); seen.add(key); return '<div class="e' + (fresh ? ' new' : '') + '"><span class="t">' + fmtTime(e.ts) + '</span><span class="k k-' + String(e.kind).replace(/[^a-z0-9_-]/gi, '') + '">' + esc(e.kind) + '</span> ' + esc(e.incident_id) +
+      '<div class="p">' + esc(JSON.stringify(e.payload)).slice(0, 220) + '</div></div>'; }).join('');
+    firstLoad = false;
   } catch(e) { /* transient */ }
 }
 let busyN = 0, runId = 0;
