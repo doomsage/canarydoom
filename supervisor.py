@@ -527,6 +527,16 @@ def api_plan():
     if len(goal) > 2000:
         return jsonify(error='goal too long (max 2000 chars)'), 400
     p = AG.plan(goal)
+    try:
+        import policy_engine as P
+        n = _recent_unique_ids()
+        need = P._rules()['normal']['min_unique_identities']
+        if isinstance(p, dict) and p.get('proposed_action'):
+            p.setdefault('facts', []).append(f'policy preflight: {n} unique identities with fresh telemetry in the last hour (policy needs {need})')
+            if n < need:
+                p.setdefault('risks', []).append(f'staging will be REFUSED right now: only {n} identities of fresh traffic, policy needs {need}. Generate traffic first, then stage.')
+    except Exception:
+        pass
     return jsonify(p)
 
 @app.route('/api/root-cause', methods=['POST'])
