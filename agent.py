@@ -46,28 +46,57 @@ def _fallback_plan(goal, ev):
     return {'facts': facts, 'assumptions': assumptions, 'proposed_action': action,
             'reasoning': 'Deterministic fallback plan (LLM unavailable).', 'risks': []}
 
+import urllib.error
+GEMINI_CHAIN = [GEMINI_MODEL] + [x for x in os.environ.get('GEMINI_FALLBACK_MODELS', 'gemini-3.5-flash-lite').split(',') if x and x != GEMINI_MODEL]
+
+def _gemini_call(prompt):
+    """Retry transient 429/5xx with backoff, then fall through the model chain.
+    Returns (parsed_json, model_used). Raises only when every model failed."""
+    body = {'contents': [{'parts': [{'text': prompt}]}],
+            'generationConfig': {'response_mime_type': 'application/json', 'temperature': 0.2}}
+    last = None
+    for model in GEMINI_CHAIN:
+        url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}'
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                             headers={'Content-Type': 'application/json'})
+                with urllib.request.urlopen(req, timeout=40) as r:
+                    out = json.load(r)
+                text = out['candidates'][0]['content']['parts'][0]['text']
+                parsed = json.loads(text)
+                if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+                    parsed = parsed[0]
+                if not isinstance(parsed, dict):
+                    raise ValueError('model returned non-object JSON')
+                return parsed, model
+            except urllib.error.HTTPError as e:
+                last = f'{model} HTTP {e.code}'
+                if e.code in (429, 500, 502, 503, 504) and attempt < 2:
+                    time.sleep(1.5 * (2 ** attempt)); continue
+                break  # 404 / 400 / exhausted retries: next model
+            except (ValueError, KeyError, IndexError) as e:
+                last = f'{model} bad response: {str(e)[:60]}'
+                break
+            except Exception as e:
+                last = f'{model} {str(e)[:60]}'
+                if attempt < 2: time.sleep(1.5); continue
+                break
+    raise RuntimeError(last or 'gemini unavailable')
+
 def _gemini_plan(goal, ev):
     prompt = (f'You are FlagPilot, a release agent for a Flagsmith-managed checkout service. '
               f'Goal from the operator: {goal}\n\nEvidence pack (JSON, gathered live):\n'
               f'{json.dumps(ev, default=str)[:6000]}\n\n{SCHEMA_HINT}')
-    url = (f'https://generativelanguage.googleapis.com/v1beta/models/'
-           f'{GEMINI_MODEL}:generateContent?key={GEMINI_KEY}')
-    body = {'contents': [{'parts': [{'text': prompt}]}],
-            'generationConfig': {'response_mime_type': 'application/json', 'temperature': 0.2}}
-    req = urllib.request.Request(url, data=json.dumps(body).encode(),
-                                 headers={'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        out = json.load(r)
-    text = out['candidates'][0]['content']['parts'][0]['text']
-    return json.loads(text)
+    return _gemini_call(prompt)
 
 def plan(goal):
     """Natural-language goal -> evidence-backed plan. Facts/assumptions separated."""
     ev = gather_evidence()
     if GEMINI_KEY:
         try:
-            p = _gemini_plan(goal, ev)
-            p['llm'] = GEMINI_MODEL
+            p, used = _gemini_plan(goal, ev)
+            p['llm'] = used
         except Exception as e:
             p = _fallback_plan(goal, ev)
             p['llm'] = f'fallback (gemini error: {str(e)[:120]})'
@@ -127,16 +156,8 @@ def root_cause(incident_id=None):
     prompt = (f'You are FlagPilot investigating errors in a Flagsmith-managed checkout service. '
               f'Link the error payloads to the exact remote config value that plausibly causes them.\n\n'
               f'Evidence pack (JSON, gathered live):\n{json.dumps(ev, default=str)[:6000]}\n\n{RC_SCHEMA}')
-    url = (f'https://generativelanguage.googleapis.com/v1beta/models/'
-           f'{GEMINI_MODEL}:generateContent?key={GEMINI_KEY}')
-    body = {'contents': [{'parts': [{'text': prompt}]}],
-            'generationConfig': {'response_mime_type': 'application/json', 'temperature': 0.2}}
-    req = urllib.request.Request(url, data=json.dumps(body).encode(),
-                                 headers={'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        out = json.load(r)
-    brief = json.loads(out['candidates'][0]['content']['parts'][0]['text'])
-    brief['llm'] = GEMINI_MODEL
+    brief, used = _gemini_call(prompt)
+    brief['llm'] = used
     brief['evidence'] = ev
     return brief
 
