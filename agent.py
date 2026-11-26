@@ -47,7 +47,7 @@ def _fallback_plan(goal, ev):
             'reasoning': 'Deterministic fallback plan (LLM unavailable).', 'risks': []}
 
 import urllib.error
-GEMINI_CHAIN = [GEMINI_MODEL] + [x for x in os.environ.get('GEMINI_FALLBACK_MODELS', 'gemini-3.5-flash-lite').split(',') if x and x != GEMINI_MODEL]
+GEMINI_CHAIN = [GEMINI_MODEL] + [x for x in os.environ.get('GEMINI_FALLBACK_MODELS', 'gemini-3.5-flash,gemini-3-flash-preview,gemini-3.5-flash-lite,gemini-3.1-flash-lite').split(',') if x and x != GEMINI_MODEL]
 
 def _gemini_call(prompt):
     """Retry transient 429/5xx with backoff, then fall through the model chain.
@@ -72,7 +72,9 @@ def _gemini_call(prompt):
                 return parsed, model
             except urllib.error.HTTPError as e:
                 last = f'{model} HTTP {e.code}'
-                if e.code in (429, 500, 502, 503, 504) and attempt < 2:
+                # 429 here is a per-model quota bucket: retrying the same model
+                # only burns time, so go straight to the next model in the chain
+                if e.code in (500, 502, 503, 504) and attempt < 2:
                     time.sleep(1.5 * (2 ** attempt)); continue
                 break  # 404 / 400 / exhausted retries: next model
             except (ValueError, KeyError, IndexError) as e:
@@ -142,7 +144,16 @@ RC_SCHEMA = (
     '"suggested_action": {"kind": "set_rollout_pct", "pct": <int>} or null}. '
     'Use only values present in the evidence pack.')
 
+_RC_CACHE = {'t': 0, 'v': None}
+
 def root_cause(incident_id=None):
+    if _RC_CACHE['v'] is not None and time.time() - _RC_CACHE['t'] < 30:
+        return _RC_CACHE['v']  # absorb double-taps; brief is stale-safe for 30s
+    out = _root_cause_uncached(incident_id)
+    _RC_CACHE.update(t=time.time(), v=out)
+    return out
+
+def _root_cause_uncached(incident_id=None):
     """Link sampled error payloads to a remote config value. Numbers from tools."""
     ev = {'sample_error_payloads': T.call_tool('sample_error_payloads'),
           'inspect_flag': T.call_tool('inspect_flag'),
