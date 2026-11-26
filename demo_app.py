@@ -11,6 +11,48 @@ fs = flagsmith.Flagsmith(environment_key=os.environ['FS_SERVER_KEY'],
                          enable_local_evaluation=True,
                          environment_refresh_interval_seconds=REFRESH)
 
+LANDING = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlagPilot</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .tag { color: #94a3b8; margin: 0 0 24px; }
+  h2 { font-size: 17px; margin: 28px 0 8px; }
+  p, li { font-size: 15px; line-height: 1.55; }
+  a.card { display: block; background: #1e293b; border: 1px solid #334155; border-radius: 10px;
+           padding: 14px 16px; margin: 10px 0; color: #e2e8f0; text-decoration: none; }
+  a.card b { color: #38bdf8; }
+  a.card small { display: block; color: #94a3b8; margin-top: 3px; }
+  code { background: #1e293b; padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>FlagPilot</h1>
+  <p class="tag">Safe feature-flag rollouts with a human in the loop. Toggle Wars hackathon demo.</p>
+  <p>This is the live demo service: a checkout API whose behavior is controlled by the
+     <code>checkout_v2</code> feature flag in Flagsmith. FlagPilot watches the rollout,
+     analyzes telemetry, and stages percentage changes that a human approves before they ship.</p>
+  <h2>Live routes</h2>
+  <a class="card" href="/checkout"><b>/checkout</b><small>One checkout request, evaluated against the flag as this instance sees it right now.</small></a>
+  <a class="card" href="/events"><b>/events</b><small>Telemetry events recorded by this service (add ?since= to filter).</small></a>
+  <a class="card" href="/cohort-probe"><b>/cohort-probe</b><small>Which of the 300 test identities are currently in the rollout cohort.</small></a>
+  <a class="card" href="/health"><b>/health</b><small>Liveness check.</small></a>
+  <h2>Control plane</h2>
+  <p>The FlagPilot control plane (approval page, journal, policy engine) deploys as a
+     separate service. Approvals are single-use, expiring links a human opens on their phone:
+     nothing changes the flag without one.</p>
+  <p><small>Built with Flagsmith. AI assistance (Instinct) disclosed; all code explained by the author.</small></p>
+</main>
+</body>
+</html>
+"""
+
 app = Flask(__name__)
 _fault_on = False
 _lock = threading.Lock()
@@ -23,6 +65,11 @@ def db():
         flag_enabled INTEGER, timeout_ms INTEGER, latency_ms REAL,
         status INTEGER, error TEXT, payload TEXT)''')
     return c
+
+
+@app.route('/')
+def index():
+    return LANDING
 
 @app.route('/health')
 def health():
