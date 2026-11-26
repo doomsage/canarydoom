@@ -28,6 +28,8 @@ def gather_evidence():
 
 def _fallback_plan(goal, ev):
     """Deterministic plan when the LLM is unavailable. Rules, not prose."""
+    if re.search(r"\b(not|don'?t|do not|never|no|keep|hold|stay|without|mat|nahi|nahin)\b", goal, re.I):
+        return {'facts': [], 'assumptions': ['goal contains a negation or hold instruction; no action inferred without the LLM'], 'proposed_action': None, 'reasoning': 'Deterministic fallback plan (LLM unavailable). The goal reads like a hold or negative instruction, so nothing is proposed.', 'risks': []}
     m_pct = re.search(r'(\d{1,3})\s*%', goal)
     target = int(m_pct.group(1)) if m_pct else None
     facts, assumptions = [], []

@@ -31,6 +31,10 @@ def inspect_segment():
 
 def feature_evaluation():
     envs = mcp_client.call('list_environments', {'project': PROJECT_ID})
+    try:
+        envs = [{k: v for k, v in e.items() if k not in ('api_key', 'secret_key')} for e in envs] if isinstance(envs, list) else envs
+    except Exception:
+        pass
     return {'environments': envs}
 
 def cohort_stats():

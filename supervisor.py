@@ -10,6 +10,7 @@ A_FLAG = os.environ.get('FLAGPILOT_FLAG', 'checkout_v2')
 os.environ.setdefault('FLAGPILOT_MIN_BAKE_S', '20')
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 64 * 1024
 _worker = None
 _restarts = 0
 _lock = threading.Lock()
@@ -94,7 +95,7 @@ function esc(s){ const d = document.createElement('div'); d.textContent = s; ret
 function describe(a){
   try {
     const act = typeof a.action === 'string' ? JSON.parse(a.action) : a.action;
-    if (act.kind === 'set_rollout_pct') return 'Set <b>' + esc(a.flag) + '</b> rollout to <span class="pct">' + act.pct + '%</span>';
+    if (act.kind === 'set_rollout_pct') return 'Set <b>' + esc(a.flag) + '</b> rollout to <span class="pct">' + esc(String(act.pct)) + '%</span>';
     return esc(act.kind) + ' on <b>' + esc(a.flag) + '</b>';
   } catch(e) { return 'Change flag <b>' + esc(a.flag) + '</b>'; }
 }
@@ -113,7 +114,7 @@ async function tick(){
   document.getElementById('meta').innerHTML =
     '<div class="row"><span class="k">environment</span><span class="v">'+esc(a.environment)+'</span></div>'+
     '<div class="row"><span class="k">incident</span><span class="v">'+esc(a.incident_id)+'</span></div>'+
-    '<div class="row"><span class="k">config hash</span><span class="v">'+a.expected_config_hash+'&hellip;</span></div>'+
+    '<div class="row"><span class="k">config hash</span><span class="v">'+esc(String(a.expected_config_hash))+'&hellip;</span></div>'+
     '<div class="row"><span class="k">expires in</span><span class="v">'+Math.max(0,Math.round(a.ttl))+'s</span></div>';
   if (a.refused){ s.className='status st-bad'; s.textContent='REFUSED: '+a.refused; b.style.display='none'; }
   else if (a.consumed){ s.className='status st-done'; s.textContent='\u2713 EXECUTED \u2014 change is live in Flagsmith'; b.style.display='none'; }
@@ -287,7 +288,8 @@ DASH = '''<!doctype html>
 </style></head><body>
 <header>
  <div class="logo">F</div><h1>FlagPilot</h1>
- <span class="live"><span class="dot"></span>LIVE</span>
+ <a href="https://flagpilot-2dtm.onrender.com/" style="margin-left:auto;color:#38bdf8;text-decoration:none;font-size:12px;font-weight:700;border:1px solid #1e3a5f;padding:6px 12px;border-radius:999px">Demo app &#8599;</a>
+ <span class="live" style="margin-left:12px"><span class="dot"></span>LIVE</span>
 </header>
 <div class="steps">
  <span class="step"><b>1</b> describe the goal</span>
@@ -483,6 +485,22 @@ async function stagePlan(){
 }
 refresh(); setInterval(refresh, 3000);
 </script></body></html>'''
+
+ERR_PAGE = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FlagPilot</title>
+<style>body{font-family:-apple-system,system-ui,sans-serif;background:#0b1220;color:#e2e8f0;margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px}
+.l{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#0b1220;font-weight:900;display:grid;place-items:center;margin:0 auto 18px;font-size:22px}
+h1{margin:0 0 8px;font-size:24px}p{color:#94a3b8;margin:0 0 22px}a{display:inline-block;padding:12px 22px;border-radius:12px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#0b1220;font-weight:800;text-decoration:none}</style></head>
+<body><div><div class="l">F</div><h1>@@T@@</h1><p>@@M@@</p><a href="/dashboard">Open the dashboard</a></div></body></html>'''
+
+@app.errorhandler(404)
+def _nf(e):
+    if 'text/html' in request.headers.get('Accept', ''):
+        return ERR_PAGE.replace('@@T@@', 'Page not found').replace('@@M@@', 'That page does not exist on the control plane.'), 404
+    return jsonify(error='not found'), 404
+
+@app.errorhandler(413)
+def _big(e):
+    return jsonify(error='payload too large (max 64KB)'), 413
 
 @app.route('/dashboard')
 def dashboard():

@@ -11,48 +11,77 @@ fs = flagsmith.Flagsmith(environment_key=os.environ['FS_SERVER_KEY'],
                          enable_local_evaluation=True,
                          environment_refresh_interval_seconds=REFRESH)
 
-LANDING = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlagPilot</title>
-<style>
-  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
-  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 48px; }
-  h1 { font-size: 28px; margin: 0 0 4px; }
-  .tag { color: #94a3b8; margin: 0 0 24px; }
-  h2 { font-size: 17px; margin: 28px 0 8px; }
-  p, li { font-size: 15px; line-height: 1.55; }
-  a.card { display: block; background: #1e293b; border: 1px solid #334155; border-radius: 10px;
-           padding: 14px 16px; margin: 10px 0; color: #e2e8f0; text-decoration: none; }
-  a.card b { color: #38bdf8; }
-  a.card small { display: block; color: #94a3b8; margin-top: 3px; }
-  code { background: #1e293b; padding: 1px 6px; border-radius: 5px; font-size: 13px; }
-</style>
-</head>
-<body>
-<main>
-  <h1>FlagPilot</h1>
-  <p class="tag">Safe feature-flag rollouts with a human in the loop. Toggle Wars hackathon demo.</p>
-  <p>This is the live demo service: a checkout API whose behavior is controlled by the
-     <code>checkout_v2</code> feature flag in Flagsmith. FlagPilot watches the rollout,
-     analyzes telemetry, and stages percentage changes that a human approves before they ship.</p>
-  <h2>Live routes</h2>
-  <a class="card" href="/checkout"><b>/checkout</b><small>One checkout request, evaluated against the flag as this instance sees it right now.</small></a>
-  <a class="card" href="/events"><b>/events</b><small>Telemetry events recorded by this service (add ?since= to filter).</small></a>
-  <a class="card" href="/cohort-probe"><b>/cohort-probe</b><small>Which of the 300 test identities are currently in the rollout cohort.</small></a>
-  <a class="card" href="/health"><b>/health</b><small>Liveness check.</small></a>
-  <h2>Control plane</h2>
-  <p>The FlagPilot control plane (approval page, journal, policy engine) deploys as a
-     separate service. Approvals are single-use, expiring links a human opens on their phone:
-     nothing changes the flag without one.</p>
-  <p><small>Built with Flagsmith. AI assistance (Instinct) disclosed; all code explained by the author.</small></p>
-</main>
-</body>
-</html>
+SHELL_CSS = """
+  :root { --ink:#0f172a; --mut:#64748b; --line:#e2e8f0; --bg:#f8fafc; --sky:#38bdf8; --ind:#818cf8; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, system-ui, 'Segoe UI', sans-serif; margin: 0; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 20px 56px; }
+  nav { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding: 4px 0 18px; }
+  nav .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:17px; color:var(--ink); text-decoration:none; margin-right:auto; }
+  nav .logo { width:30px; height:30px; border-radius:9px; background:linear-gradient(135deg,var(--sky),var(--ind)); color:#fff; display:grid; place-items:center; font-weight:900; }
+  nav a.l { font-size:13px; color:var(--mut); text-decoration:none; padding:6px 10px; border-radius:999px; }
+  nav a.l:hover, nav a.l.on { background:#fff; color:var(--ink); box-shadow:0 0 0 1px var(--line); }
+  h1 { font-size: 26px; margin: 4px 0 6px; letter-spacing:-.3px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .sub { color: var(--mut); margin: 0 0 18px; font-size: 15px; line-height:1.55; }
+  .muted { color: var(--mut); font-size: 13px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; margin:12px 0; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(105px,1fr)); gap:10px; }
+  @media (max-width:560px) { nav .brand { flex-basis:100%; margin-bottom:6px; } .stat b { font-size:20px; } }
+  .stat { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .stat b { display:block; font-size:24px; overflow-wrap:anywhere; letter-spacing:-.5px; } .stat span { font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.8px; }
+  a.tile { display:block; background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; text-decoration:none; color:var(--ink); transition:transform .12s, box-shadow .12s; }
+  a.tile:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(15,23,42,.08); }
+  a.tile b { font-size:16px; } a.tile small { display:block; color:var(--mut); margin-top:4px; line-height:1.45; font-size:13px; }
+  a.tile i { font-style:normal; font-size:11px; font-weight:700; color:#0369a1; background:#e0f2fe; padding:2px 8px; border-radius:999px; float:right; }
+  .pill { font-size:12px; padding:3px 10px; border-radius:999px; font-weight:700; display:inline-block; }
+  .ok { background:#dcfce7; color:#166534; } .bad { background:#fee2e2; color:#991b1b; } .neu { background:#e2e8f0; color:#475569; }
+  table { width:100%; border-collapse:collapse; font-size:13px; } th { text-align:left; color:var(--mut); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.8px; padding:6px 8px; border-bottom:1px solid var(--line); }
+  td { padding:7px 8px; border-bottom:1px solid #f1f5f9; font-family: ui-monospace,Menlo,monospace; font-size:12px; } .tw { overflow-x:auto; }
+  .dots { display:grid; grid-template-columns: repeat(auto-fill,minmax(14px,1fr)); gap:4px; }
+  .dots i { aspect-ratio:1; border-radius:4px; background:#e2e8f0; } .dots i.on { background:linear-gradient(135deg,var(--sky),var(--ind)); }
+  code { background:#eef2f7; padding:1px 6px; border-radius:5px; font-size:12.5px; }
+  a { color:#0369a1; }
+  .hero { padding:22px; border-radius:18px; background:linear-gradient(135deg,#0f172a,#1e293b); color:#e2e8f0; margin:4px 0 16px; }
+  .hero h1 { color:#fff; font-size:30px; } .hero p { color:#94a3b8; margin:0 0 14px; line-height:1.55; }
+  .btn { display:inline-block; padding:11px 18px; border-radius:11px; background:linear-gradient(135deg,var(--sky),var(--ind)); color:#0b1220; font-weight:800; text-decoration:none; font-size:14px; }
+  footer { margin-top:28px; font-size:12px; color:var(--mut); text-align:center; }
 """
+NAV = """<nav><a class="brand" href="/"><span class="logo">F</span>FlagPilot</a>
+ <a class="l {{ 'on' if cur=='checkout' }}" href="/checkout">Checkout</a>
+ <a class="l {{ 'on' if cur=='events' }}" href="/events">Events</a>
+ <a class="l {{ 'on' if cur=='cohort' }}" href="/cohort-probe">Cohort</a>
+ <a class="l" href="https://flagpilot-control.onrender.com/dashboard">Control plane</a></nav>"""
+def page(title, body_tpl, cur='', **ctx):
+    tpl = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+           '<meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }} - FlagPilot</title>'
+           '<style>' + SHELL_CSS + '</style></head><body><main>' + NAV + body_tpl +
+           '<footer>FlagPilot &middot; built for Toggle Wars with Flagsmith &middot; AI assistance (Instinct) disclosed</footer></main></body></html>')
+    return render_template_string(tpl, title=title, cur=cur, **ctx)
+def wants_html():
+    if request.args.get('format') == 'json': return False
+    return 'text/html' in request.headers.get('Accept', '')
 
+LANDING_BODY = """
+<div class="hero"><h1>Release features without the 3 AM panic.</h1>
+ <p>FlagPilot is an AI release agent for Flagsmith. It watches live telemetry, finds the root cause when errors appear, and proposes a rollout change. A human approves it on their phone. Nothing ships without that tap.</p>
+ <a class="btn" href="https://flagpilot-control.onrender.com/dashboard">Open the control plane</a></div>
+<div class="grid" style="margin-bottom:6px">
+ <div class="stat"><span>Flag</span><b>checkout_v2</b></div>
+ <div class="stat"><span>Safety</span><b>3 gates</b></div>
+ <div class="stat"><span>Approval</span><b>Human</b></div></div>
+<a class="tile" href="https://flagpilot-control.onrender.com/dashboard" style="display:flex;align-items:center;gap:14px;border:1px solid #38bdf8;background:linear-gradient(135deg,#f0f9ff,#eef2ff)">
+ <span class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#fff;display:grid;place-items:center;font-weight:900;font-size:20px;flex:none">&#8594;</span>
+ <span style="flex:1"><b style="font-size:17px">Go to the agent dashboard</b><small>Watch the rollout, ask the AI release agent, stage a change and approve it from your phone.</small></span></a>
+<h2 style="margin-top:20px">Explore the live demo service</h2>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">
+ <a class="tile" href="/checkout"><i>live</i><b>Checkout</b><small>One request, evaluated against the flag right now. See the v1 or v2 experience for any identity.</small></a>
+ <a class="tile" href="/events"><i>telemetry</i><b>Events</b><small>Every request this service served, with error rate and unique identities.</small></a>
+ <a class="tile" href="/cohort-probe"><i>cohort</i><b>Cohort</b><small>Which of the 300 test identities are in the rollout, shown as a live map.</small></a>
+ <a class="tile" href="/health"><i>status</i><b>Health</b><small>Liveness and the fault switch state.</small></a></div>
+<div class="card"><h2>How it stays safe</h2>
+ <p class="sub" style="margin:0">Approval links are single-use, hash-bound and expire. The agent can only call a whitelist of tools. A policy engine refuses big jumps and rollouts without fresh traffic. Every step is written to an audit journal and recovery is verified after each change.</p></div>
+"""
 
 CHECKOUT_PAGE = """<!doctype html>
 <html lang="en">
@@ -120,7 +149,7 @@ CHECKOUT_PAGE = """<!doctype html>
     <input name="identity" placeholder="Try identity, e.g. user_042" value="{{ identity if identity != 'anonymous' else '' }}">
     <button type="submit">Check</button>
   </form>
-  <p class="muted"><a href="/">&larr; FlagPilot home</a> &middot; <a href="/checkout?identity={{ identity }}&format=json">JSON</a></p>
+  <p class="muted"><a href="/">&larr; FlagPilot home</a> &middot; <a href="https://flagpilot-control.onrender.com/dashboard">Agent dashboard</a> &middot; <a href="/events">Events</a> &middot; <a href="/cohort-probe">Cohort</a> &middot; <a href="/checkout?identity={{ identity }}&format=json">JSON</a></p>
 </main>
 </body>
 </html>
@@ -142,11 +171,27 @@ def db():
 
 @app.route('/')
 def index():
-    return LANDING
+    return page('Home', LANDING_BODY)
 
 @app.route('/health')
 def health():
+    if wants_html():
+        with _lock: f = _fault_on
+        return page('Health', """<h1>Health</h1><p class="sub">Liveness check for this service.</p>
+        <div class="grid"><div class="stat"><span>Service</span><b><span class="pill ok">OK</span></b></div>
+        <div class="stat"><span>Fault switch</span><b><span class="pill {{ 'bad' if f else 'neu' }}">{{ 'ON' if f else 'OFF' }}</span></b></div></div>
+        <p class="muted" style="margin-top:14px">Machine-readable: <a href="/health?format=json">/health?format=json</a></p>""", f=f)
     return jsonify(ok=True)
+
+@app.errorhandler(404)
+def not_found(e):
+    if 'text/html' in request.headers.get('Accept', ''):
+        return page('Not found', """<h1>Page not found</h1><p class="sub">That route does not exist on this service.</p><a class="btn" href="/">Back to FlagPilot</a>"""), 404
+    return jsonify(error='not found'), 404
+
+@app.errorhandler(405)
+def bad_method(e):
+    return jsonify(error='method not allowed'), 405
 
 @app.route('/fault/<state>')
 def fault(state):
@@ -209,6 +254,19 @@ def events():
     rows = c.execute('SELECT request_id,ts,identity,endpoint,flag_enabled,timeout_ms,latency_ms,status,error FROM events WHERE ts>? ORDER BY ts LIMIT 5000', (since,)).fetchall()
     c.close()
     cols = ['request_id','ts','identity','endpoint','flag_enabled','timeout_ms','latency_ms','status','error']
+    if wants_html():
+        ev = [dict(zip(cols, r)) for r in rows]
+        errs = sum(1 for x in ev if x['status'] != 200)
+        v2 = sum(1 for x in ev if x['flag_enabled'])
+        recent = list(reversed(ev[-30:]))
+        return page('Events', """<h1>Events</h1><p class="sub">Telemetry recorded by this service. This is the evidence FlagPilot reads before it proposes anything.</p>
+        <div class="grid"><div class="stat"><span>Requests</span><b>{{ n }}</b></div><div class="stat"><span>Unique identities</span><b>{{ u }}</b></div>
+        <div class="stat"><span>On v2</span><b>{{ v2 }}</b></div><div class="stat"><span>Errors</span><b>{{ errs }}</b></div></div>
+        <div class="card"><h2>Latest 30</h2>{% if recent %}<div class="tw"><table><tr><th>identity</th><th>flag</th><th>status</th><th>ms</th></tr>
+        {% for x in recent %}<tr><td>{{ x.identity }}</td><td>{{ 'v2' if x.flag_enabled else 'v1' }}</td><td><span class="pill {{ 'ok' if x.status==200 else 'bad' }}">{{ x.status }}</span></td><td>{{ x.latency_ms }}</td></tr>{% endfor %}</table></div>
+        {% else %}<p class="muted">No events yet. Open <a href="/checkout">/checkout</a> or run traffic and they appear here.</p>{% endif %}</div>
+        <p class="muted">JSON for tools: <a href="/events?format=json">/events?format=json</a> (supports ?since=)</p>""",
+        cur='events', n=len(ev), u=len({x['identity'] for x in ev}), v2=v2, errs=errs, recent=recent)
     return jsonify(events=[dict(zip(cols, r)) for r in rows])
 
 
@@ -221,14 +279,24 @@ def cohort_probe():
         return jsonify(error='n must be an integer'), 400
     n = max(1, min(n, 1000))
     on = []
+    allids = []
     for i in range(1, n + 1):
         ident = f'user_{i:03d}'
         try:
             flags = fs.get_identity_flags(ident)
+            allids.append(ident)
             if flags.is_feature_enabled('checkout_v2'):
                 on.append(ident)
         except Exception as e:
             return jsonify(error=str(e)), 500
+    if wants_html():
+        onset = set(on)
+        return page('Cohort', """<h1>Rollout cohort</h1><p class="sub">Each square is one test identity. Blue squares currently get the new checkout (v2). Assignment is stable: raising the percentage only adds identities.</p>
+        <div class="grid"><div class="stat"><span>Identities</span><b>{{ n }}</b></div><div class="stat"><span>On v2</span><b>{{ k }}</b></div>
+        <div class="stat"><span>Share</span><b>{{ pct }}%</b></div></div>
+        <div class="card"><div class="dots">{% for i in ids %}<i class="{{ 'on' if i in onset }}" title="{{ i }}"></i>{% endfor %}</div></div>
+        <p class="muted">JSON: <a href="/cohort-probe?format=json">/cohort-probe?format=json</a></p>""",
+        cur='cohort', n=n, k=len(on), pct=round(100*len(on)/n,1), ids=allids, onset=onset)
     return jsonify(identities=n, enabled_count=len(on), sample=on[:5])
 
 if __name__ == '__main__':
