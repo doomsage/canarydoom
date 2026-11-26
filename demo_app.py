@@ -80,5 +80,21 @@ def events():
     cols = ['request_id','ts','identity','endpoint','flag_enabled','timeout_ms','latency_ms','status','error']
     return jsonify(events=[dict(zip(cols, r)) for r in rows])
 
+
+@app.route('/cohort-probe')
+def cohort_probe():
+    # What does THIS instance currently see? Evaluate the synthetic identity set.
+    n = int(request.args.get('n', '300'))
+    on = []
+    for i in range(1, n + 1):
+        ident = f'user_{i:03d}'
+        try:
+            flags = fs.get_identity_flags(ident)
+            if flags.is_feature_enabled('checkout_v2'):
+                on.append(ident)
+        except Exception as e:
+            return jsonify(error=str(e)), 500
+    return jsonify(identities=n, enabled_count=len(on), sample=on[:5])
+
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=8100, threaded=True)
