@@ -615,7 +615,7 @@ async function stagePlan(){
     document.getElementById('stageln').innerHTML = '<div class="staged"><span class="ok2">\u2713 Staged. Waiting for your approval.</span><a class="lnkbtn" target="_blank" rel="noopener" href="' + esc(r.approval_url) + '">Open approval page \u2192</a></div>';
   } else {
     unlock('stagebtn');
-    document.getElementById('stageln').innerHTML = 'Not staged, nothing was created: ' + esc(r.reason || 'refused');
+    document.getElementById('stageln').innerHTML = (/POLICY/.test(r.reason || '') ? 'Blocked by the safety policy, nothing was created: ' + esc(String(r.reason).replace(/^refused by control plane: POLICY: ?/, '')) : 'Not staged, nothing was created: ' + esc(r.reason || 'refused'));
   }
   refresh();
 }

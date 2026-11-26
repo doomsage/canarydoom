@@ -94,6 +94,28 @@ def _gemini_plan(goal, ev):
               f'{json.dumps(ev, default=str)[:6000]}\n\n{SCHEMA_HINT}')
     return _gemini_call(prompt)
 
+_INTENT = re.compile(r"roll ?back|revert|undo|disable|turn off|switch off|kill|increase|raise|bump|ramp|expand|reduce|lower|decrease|cut|halve|double|enable|turn on|full|everyone|all users|fully|none|zero|bada|badha|kam|band|chalu|kar do", re.I)
+_DESTRUCT = re.compile(r"\b(delete|remove|destroy|drop|wipe|archive)\b", re.I)
+
+def _sanity(goal, p):
+    """Deterministic guard after the LLM: never turn a vague, out-of-range or
+    unsupported goal into a rollout proposal the operator did not ask for."""
+    if not isinstance(p, dict) or not p.get('proposed_action'):
+        return p
+    why = None
+    nums = [int(x) for x in re.findall(r'(\d{1,4})\s*%', goal)]
+    if _DESTRUCT.search(goal):
+        why = 'FlagPilot can only change the rollout percentage of checkout_v2. It cannot delete or archive flags. Say what rollout you want instead, for example "roll back to 0%".'
+    elif any(n > 100 for n in nums):
+        why = f'{max(nums)}% is out of range. A rollout percentage must be between 0 and 100.'
+    elif not nums and not _INTENT.search(goal):
+        why = 'That goal does not say what rollout change you want, so no action was proposed. Try "raise checkout_v2 rollout to 20%" or "roll back checkout_v2".'
+    if why:
+        p['proposed_action'] = None
+        p.setdefault('assumptions', []).append(why)
+        p['guard'] = why
+    return p
+
 def plan(goal):
     """Natural-language goal -> evidence-backed plan. Facts/assumptions separated."""
     ev = gather_evidence()
@@ -107,6 +129,7 @@ def plan(goal):
     else:
         p = _fallback_plan(goal, ev)
         p['llm'] = 'fallback (no GEMINI_API_KEY)'
+    p = _sanity(goal, p)
     p['evidence'] = ev
     p['goal'] = goal
     return p
