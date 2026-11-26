@@ -192,7 +192,12 @@ def _validate_stage(d):
     except Exception as e:
         return jsonify(error=f'cannot read live config: {e}'), 503
     if d['expected_config_hash'] != live:
-        return jsonify(error='CONFIG_HASH_MISMATCH', live=live[:16]), 409
+        # Flagsmith reads can lag a few seconds after a write; re-read once before refusing
+        time.sleep(4)
+        try: live = m.intent_hash(m.segment())
+        except Exception: pass
+    if d['expected_config_hash'] != live:
+        return jsonify(error='CONFIG_HASH_MISMATCH: the flag changed (or Flagsmith is still settling) since the plan was made. Run the plan again in a few seconds.', live=live[:16]), 409
     import policy_engine as P
     try:
         P.validate_proposal(pct, time.time(), J.latest_result_ts() or 0,
