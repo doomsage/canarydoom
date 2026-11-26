@@ -95,6 +95,41 @@ def stage(p, incident_id=None, ttl_seconds=900):
     return {'staged': True, 'incident_id': incident_id, 'approval_url': out['url'],
             'approval_id': out['approval_id'], 'config_hash': h}
 
+
+RC_SCHEMA = (
+    'Reply with strict JSON only: {"summary": "<2-3 sentences linking the errors '
+    'to a specific config value>", "linked_config": {"flag": ..., "value": ...}, '
+    '"error_evidence": ["<short quotes from error payloads>"], '
+    '"suggested_action": {"kind": "set_rollout_pct", "pct": <int>} or null}. '
+    'Use only values present in the evidence pack.')
+
+def root_cause(incident_id=None):
+    """Link sampled error payloads to a remote config value. Numbers from tools."""
+    ev = {'sample_error_payloads': T.call_tool('sample_error_payloads'),
+          'inspect_flag': T.call_tool('inspect_flag'),
+          'cohort_stats': T.call_tool('cohort_stats')}
+    if not GEMINI_KEY:
+        errs = ev['sample_error_payloads']
+        return {'summary': 'Deterministic fallback: LLM unavailable.',
+                'linked_config': None, 'error_evidence': [],
+                'suggested_action': {'kind': 'set_rollout_pct', 'pct': 0} if errs.get('error_events') else None,
+                'llm': 'fallback (no GEMINI_API_KEY)', 'evidence': ev}
+    prompt = (f'You are FlagPilot investigating errors in a Flagsmith-managed checkout service. '
+              f'Link the error payloads to the exact remote config value that plausibly causes them.\n\n'
+              f'Evidence pack (JSON, gathered live):\n{json.dumps(ev, default=str)[:6000]}\n\n{RC_SCHEMA}')
+    url = (f'https://generativelanguage.googleapis.com/v1beta/models/'
+           f'{GEMINI_MODEL}:generateContent?key={GEMINI_KEY}')
+    body = {'contents': [{'parts': [{'text': prompt}]}],
+            'generationConfig': {'response_mime_type': 'application/json', 'temperature': 0.2}}
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        out = json.load(r)
+    brief = json.loads(out['candidates'][0]['content']['parts'][0]['text'])
+    brief['llm'] = GEMINI_MODEL
+    brief['evidence'] = ev
+    return brief
+
 if __name__ == '__main__':
     import sys
     goal = ' '.join(sys.argv[1:]) or 'raise checkout_v2 rollout to 15%'
