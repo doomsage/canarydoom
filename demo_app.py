@@ -6,7 +6,7 @@ from flask import Flask, request, jsonify, render_template_string
 import flagsmith
 
 DB = os.environ.get('FLAGPILOT_DB', 'flagpilot.db')
-REFRESH = int(os.environ.get('FS_REFRESH_SECONDS', '60'))
+REFRESH = int(os.environ.get('FS_REFRESH_SECONDS', '10'))
 fs = flagsmith.Flagsmith(environment_key=os.environ['FS_SERVER_KEY'],
                          enable_local_evaluation=True,
                          environment_refresh_interval_seconds=REFRESH)
