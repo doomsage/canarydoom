@@ -444,7 +444,12 @@ function tween(el, to, fmt){
   requestAnimationFrame(step);
 }
 const seen = new Set(); let firstLoad = true;
-async function j(u, opt){ const r = await fetch(u, opt); return r.json(); }
+async function j(u, opt){
+  opt = opt || {};
+  let tm = null;
+  if (!opt.signal) { const ctl = new AbortController(); opt.signal = ctl.signal; tm = setTimeout(() => ctl.abort(), 75000); }
+  try { const r = await fetch(u, opt); return await r.json(); } finally { if (tm) clearTimeout(tm); }
+}
 const KIND_LABEL = {staged:'staged', approved:'approved', approve_failed:'approve failed', snapshot:'snapshot', intent:'intent', result:'applied', recovery:'recovery', refused:'refused', error:'error', conflict:'conflict', reconcile:'reconcile', worker_restart:'worker restart', worker_exit:'worker exit', worker_spawn_error:'worker error'};
 function humanEv(e){
   const p = e.payload || {}, a = p.action || p.applied || {};
