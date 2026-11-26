@@ -1,10 +1,25 @@
 # Execution controller: the ONLY writer. Re-read, hash-compare, consume
 # atomically, journal intent, write, read back, journal result.
 # On startup: reconcile any interrupted incident BEFORE doing new work.
-import os, sys, time, json, signal
+import os, sys, time, json, signal, threading
 import mgmt_api as m
 import approvals as A
 import journal as J
+import recovery_verifier as RV
+
+VERIFY_RECOVERY = os.environ.get('VERIFY_RECOVERY', '1') == '1'
+RECOVERY_WAIT_S = int(os.environ.get('RECOVERY_WAIT_S', '150'))
+
+def _verify_recovery_async(incident_id, change_ts):
+    if not VERIFY_RECOVERY:
+        return
+    def run():
+        try:
+            v = RV.verify(change_ts, max_wait_s=RECOVERY_WAIT_S)
+            log(incident_id, 'recovery', **v)
+        except Exception as e:
+            log(incident_id, 'recovery', verdict='RECOVERY_UNKNOWN', reason=f'verifier error: {e}')
+    threading.Thread(target=run, daemon=True).start()
 
 POLL = float(os.environ.get('WORKER_POLL_SECONDS', '2'))
 SLOW = int(os.environ.get('WORKER_SLOW_MS', '0'))  # test hook: widen crash windows
@@ -67,6 +82,7 @@ def execute(approval):
     log(incident_id, 'intent', **p)
     try:
         _execute_write(incident_id, p)
+        _verify_recovery_async(incident_id, time.time())
     except Exception as e:
         log(incident_id, 'error', note=f'write failed before confirmation: {e}')
 
