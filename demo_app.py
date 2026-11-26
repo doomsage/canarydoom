@@ -26,8 +26,10 @@ SHELL_CSS = """
   .sub { color: var(--mut); margin: 0 0 18px; font-size: 15px; line-height:1.55; }
   .muted { color: var(--mut); font-size: 13px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; margin:12px 0; box-shadow:0 1px 2px rgba(15,23,42,.04); }
-  .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(105px,1fr)); gap:10px; }
-  @media (max-width:560px) { nav .brand { flex-basis:100%; margin-bottom:6px; } .stat b { font-size:20px; } }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  .g3 { grid-template-columns: repeat(3,1fr); } .g2 { grid-template-columns: repeat(2,1fr); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 6px; } .chips span { font-size:12.5px; font-weight:600; padding:6px 12px; border-radius:999px; background:#fff; border:1px solid var(--line); color:#334155; }
+  @media (max-width:560px) { nav .brand { flex-basis:100%; margin-bottom:6px; } .grid { grid-template-columns: repeat(2,1fr); } .g3 { grid-template-columns: repeat(3,1fr); gap:8px; } .g3 .stat { padding:12px 10px; } .g3 .stat b { font-size:18px; white-space:nowrap; } .stat b { font-size:22px; } .g2m { grid-template-columns:1fr !important; } }
   .stat { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; }
   .stat b { display:block; font-size:24px; overflow-wrap:anywhere; letter-spacing:-.5px; } .stat span { font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.8px; }
   a.tile { display:block; background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; text-decoration:none; color:var(--ink); transition:transform .12s, box-shadow .12s; }
@@ -66,15 +68,12 @@ LANDING_BODY = """
 <div class="hero"><h1>Release features without the 3 AM panic.</h1>
  <p>FlagPilot is an AI release agent for Flagsmith. It watches live telemetry, finds the root cause when errors appear, and proposes a rollout change. A human approves it on their phone. Nothing ships without that tap.</p>
  <a class="btn" href="https://flagpilot-control.onrender.com/dashboard">Open the control plane</a></div>
-<div class="grid" style="margin-bottom:6px">
- <div class="stat"><span>Flag</span><b>checkout_v2</b></div>
- <div class="stat"><span>Safety</span><b>3 gates</b></div>
- <div class="stat"><span>Approval</span><b>Human</b></div></div>
+<div class="chips"><span>Flag: checkout_v2</span><span>3 safety gates</span><span>Human approval</span><span>Free tier</span></div>
 <a class="tile" href="https://flagpilot-control.onrender.com/dashboard" style="display:flex;align-items:center;gap:14px;border:1px solid #38bdf8;background:linear-gradient(135deg,#f0f9ff,#eef2ff)">
  <span class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#fff;display:grid;place-items:center;font-weight:900;font-size:20px;flex:none">&#8594;</span>
  <span style="flex:1"><b style="font-size:17px">Go to the agent dashboard</b><small>Watch the rollout, ask the AI release agent, stage a change and approve it from your phone.</small></span></a>
 <h2 style="margin-top:20px">Explore the live demo service</h2>
-<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">
+<div class="grid g2 g2m">
  <a class="tile" href="/checkout"><i>live</i><b>Checkout</b><small>One request, evaluated against the flag right now. See the v1 or v2 experience for any identity.</small></a>
  <a class="tile" href="/events"><i>telemetry</i><b>Events</b><small>Every request this service served, with error rate and unique identities.</small></a>
  <a class="tile" href="/cohort-probe"><i>cohort</i><b>Cohort</b><small>Which of the 300 test identities are in the rollout, shown as a live map.</small></a>
@@ -292,7 +291,7 @@ def cohort_probe():
     if wants_html():
         onset = set(on)
         return page('Cohort', """<h1>Rollout cohort</h1><p class="sub">Each square is one test identity. Blue squares currently get the new checkout (v2). Assignment is stable: raising the percentage only adds identities.</p>
-        <div class="grid"><div class="stat"><span>Identities</span><b>{{ n }}</b></div><div class="stat"><span>On v2</span><b>{{ k }}</b></div>
+        <div class="grid g3"><div class="stat"><span>Identities</span><b>{{ n }}</b></div><div class="stat"><span>On v2</span><b>{{ k }}</b></div>
         <div class="stat"><span>Share</span><b>{{ pct }}%</b></div></div>
         <div class="card"><div class="dots">{% for i in ids %}<i class="{{ 'on' if i in onset }}" title="{{ i }}"></i>{% endfor %}</div></div>
         <p class="muted">JSON: <a href="/cohort-probe?format=json">/cohort-probe?format=json</a></p>""",

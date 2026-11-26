@@ -68,6 +68,7 @@ PAGE = '''<!doctype html>
  .action { font-size: 24px; font-weight: 700; line-height: 1.3; margin-bottom: 20px; }
  .action .pct { background: linear-gradient(135deg, #38bdf8, #818cf8); -webkit-background-clip: text;
                 background-clip: text; color: transparent; }
+ .meta:empty { display:none; }
  .meta { background: #0b1220; border-radius: 12px; padding: 12px 14px; font-size: 13px; margin-bottom: 22px; }
  .meta .row { display: flex; justify-content: space-between; padding: 5px 0; }
  .meta .k { color: #64748b; }
