@@ -33,39 +33,94 @@ def watchdog():
             _restarts += 1
             J.append('supervisor', 'worker_restart', {'restarts': _restarts})
 
-PAGE = '''<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+PAGE = '''<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FlagPilot approval</title>
-<body style="font-family:system-ui;margin:24px;max-width:520px">
-<h2>FlagPilot approval</h2>
-<div id=s>loading...</div>
-<pre id=d style="background:#f4f4f4;padding:12px;white-space:pre-wrap"></pre>
-<button id=b style="font-size:20px;padding:14px 28px;display:none" onclick="approve()">APPROVE</button>
+<style>
+ * { box-sizing: border-box; }
+ body { font-family: -apple-system, system-ui, sans-serif; margin: 0; min-height: 100vh;
+        background: radial-gradient(1200px 800px at 50% -10%, #1e293b 0%, #0b1220 55%);
+        color: #e2e8f0; display: flex; align-items: center; justify-content: center; padding: 20px; }
+ .card { width: 100%; max-width: 440px; background: rgba(30,41,59,.85); border: 1px solid #334155;
+         border-radius: 20px; padding: 28px 24px; backdrop-filter: blur(8px);
+         box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+ .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+ .logo { width: 34px; height: 34px; border-radius: 10px;
+         background: linear-gradient(135deg, #38bdf8, #818cf8); display: flex; align-items: center;
+         justify-content: center; font-weight: 800; color: #0b1220; font-size: 17px; }
+ .brand b { font-size: 17px; letter-spacing: .2px; }
+ .brand .sub { color: #64748b; font-size: 12px; margin-left: auto; }
+ .status { text-align: center; font-size: 14px; font-weight: 600; padding: 10px; border-radius: 12px; margin-bottom: 18px; }
+ .st-wait { background: rgba(251,191,36,.12); color: #fbbf24; animation: pulse 2s infinite; }
+ .st-run { background: rgba(56,189,248,.12); color: #38bdf8; animation: pulse 1.2s infinite; }
+ .st-done { background: rgba(52,211,153,.14); color: #34d399; }
+ .st-bad { background: rgba(248,113,113,.14); color: #f87171; }
+ @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+ .action-label { color: #94a3b8; font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 6px; }
+ .action { font-size: 24px; font-weight: 700; line-height: 1.3; margin-bottom: 20px; }
+ .action .pct { background: linear-gradient(135deg, #38bdf8, #818cf8); -webkit-background-clip: text;
+                background-clip: text; color: transparent; }
+ .meta { background: #0b1220; border-radius: 12px; padding: 12px 14px; font-size: 13px; margin-bottom: 22px; }
+ .meta .row { display: flex; justify-content: space-between; padding: 5px 0; }
+ .meta .k { color: #64748b; }
+ .meta .v { color: #cbd5e1; font-family: ui-monospace, monospace; font-size: 12px; }
+ .safety { display: flex; gap: 8px; align-items: center; color: #34d399; font-size: 12px; margin-bottom: 22px; }
+ button { width: 100%; font-size: 19px; font-weight: 800; padding: 18px; border: 0; border-radius: 14px;
+          background: linear-gradient(135deg, #38bdf8, #818cf8); color: #0b1220; cursor: pointer;
+          letter-spacing: .5px; box-shadow: 0 8px 24px rgba(56,189,248,.35); }
+ button:active { transform: scale(.98); }
+ button:disabled { background: #334155; color: #64748b; box-shadow: none; cursor: default; }
+</style></head><body>
+<div class="card">
+ <div class="brand"><div class="logo">F</div><b>FlagPilot</b><span class="sub">human approval</span></div>
+ <div class="status st-wait" id="s">loading...</div>
+ <div class="action-label">Proposed change</div>
+ <div class="action" id="act">-</div>
+ <div class="meta" id="meta"></div>
+ <div class="safety">&#10003; hash-bound &middot; single-use &middot; expires automatically</div>
+ <button id="b" style="display:none" onclick="approve()">APPROVE</button>
+</div>
 <script>
 const aid = location.pathname.split('/').pop();
-async function tick(){
-  const r = await fetch('/api/approval/'+aid); const a = await r.json();
-  document.getElementById('d').textContent = JSON.stringify(a, null, 1);
-  const s = document.getElementById('s'); const b = document.getElementById('b');
-  if(a.refused){ s.textContent = 'REFUSED: '+a.refused; b.style.display='none'; }
-  else if(a.consumed){ s.textContent = 'EXECUTED (single use consumed)'; b.style.display='none'; }
-  else if(a.approved){ s.textContent = 'Approved, executor picking it up...'; b.style.display='none'; }
-  else if(a.expired){ s.textContent = 'EXPIRED'; b.style.display='none'; }
-  else { s.textContent = 'Awaiting your approval (expires in '+Math.round(a.ttl)+'s)'; b.style.display='block'; }
+let busy = false;
+function esc(s){ const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function describe(a){
+  try {
+    const act = typeof a.action === 'string' ? JSON.parse(a.action) : a.action;
+    if (act.kind === 'set_rollout_pct') return 'Set <b>' + esc(a.flag) + '</b> rollout to <span class="pct">' + act.pct + '%</span>';
+    return esc(act.kind) + ' on <b>' + esc(a.flag) + '</b>';
+  } catch(e) { return 'Change flag <b>' + esc(a.flag) + '</b>'; }
 }
-async function approve(){ await fetch('/api/approval/'+aid+'/approve', {method:'POST'}); tick(); }
+async function tick(){
+  if (busy) return;
+  const r = await fetch('/api/approval/'+aid); const a = await r.json();
+  const s = document.getElementById('s'); const b = document.getElementById('b');
+  document.getElementById('act').innerHTML = describe(a);
+  document.getElementById('meta').innerHTML =
+    '<div class="row"><span class="k">environment</span><span class="v">'+esc(a.environment)+'</span></div>'+
+    '<div class="row"><span class="k">incident</span><span class="v">'+esc(a.incident_id)+'</span></div>'+
+    '<div class="row"><span class="k">config hash</span><span class="v">'+a.expected_config_hash+'&hellip;</span></div>'+
+    '<div class="row"><span class="k">expires in</span><span class="v">'+Math.max(0,Math.round(a.ttl))+'s</span></div>';
+  if (a.refused){ s.className='status st-bad'; s.textContent='REFUSED: '+a.refused; b.style.display='none'; }
+  else if (a.consumed){ s.className='status st-done'; s.textContent='\u2713 EXECUTED \u2014 change is live in Flagsmith'; b.style.display='none'; }
+  else if (a.approved){ s.className='status st-run'; s.textContent='Approved \u2014 executor is applying it...'; b.style.display='none'; }
+  else if (a.expired){ s.className='status st-bad'; s.textContent='EXPIRED'; b.style.display='none'; }
+  else { s.className='status st-wait'; s.textContent='Awaiting your approval'; b.style.display='block'; }
+}
+async function approve(){
+  busy = true;
+  document.getElementById('b').disabled = true;
+  await fetch('/api/approval/'+aid+'/approve', {method:'POST'});
+  busy = false; tick();
+}
 tick(); setInterval(tick, 2000);
-</script>'''
+</script></body></html>'''
 
 
 @app.route('/')
 def home():
-    return ('<meta name=viewport content="width=device-width,initial-scale=1">'
-            '<title>FlagPilot control plane</title>'
-            '<body style="font-family:system-ui;margin:24px;max-width:520px">'
-            '<h2>FlagPilot control plane</h2>'
-            '<p>Stages flag changes, issues single-use expiring approval links, '
-            'and executes only after a human approves. The worker process is the only writer.</p>'
-            '<ul><li><a href="/api/worker-status">/api/worker-status</a></li></ul>')
+    return app.redirect('/dashboard')
 
 @app.route('/api/stage', methods=['POST'])
 def stage():
@@ -88,74 +143,186 @@ def stage():
 DASH = '''<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlagPilot dashboard</title>
+<title>FlagPilot</title>
 <style>
- body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
- .wrap { display: flex; flex-wrap: wrap; gap: 16px; padding: 20px; }
- .col { flex: 1 1 340px; min-width: 320px; }
- .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
- h1 { font-size: 20px; margin: 16px 20px 0; }
- h2 { font-size: 15px; margin: 0 0 8px; color: #38bdf8; }
- .big { font-size: 34px; font-weight: 700; }
- pre { background: #0b1220; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; max-height: 260px; overflow-y: auto; }
- input, button { font-size: 15px; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; }
- input { width: 70%; background: #0b1220; color: #e2e8f0; }
- button { background: #38bdf8; color: #0f172a; border: 0; font-weight: 600; cursor: pointer; }
- .tl { font-size: 13px; }
- .tl div { padding: 5px 0; border-bottom: 1px solid #334155; }
- .k { color: #38bdf8; font-weight: 600; }
- .mut { color: #94a3b8; }
+ * { box-sizing: border-box; }
+ body { font-family: -apple-system, system-ui, sans-serif; margin: 0;
+        background: radial-gradient(1400px 900px at 50% -20%, #1e293b 0%, #0b1220 60%);
+        color: #e2e8f0; min-height: 100vh; }
+ header { display: flex; align-items: center; gap: 12px; padding: 18px 22px 8px; flex-wrap: wrap; }
+ .logo { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(135deg,#38bdf8,#818cf8);
+         display: flex; align-items: center; justify-content: center; font-weight: 800; color: #0b1220; font-size: 19px; }
+ h1 { font-size: 20px; margin: 0; }
+ .live { margin-left: auto; display: flex; align-items: center; gap: 7px; font-size: 12px; color: #34d399; font-weight: 700; }
+ .dot { width: 9px; height: 9px; border-radius: 50%; background: #34d399; animation: pulse 2s infinite; }
+ @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.35;} }
+ .steps { display: flex; gap: 8px; padding: 8px 22px 14px; flex-wrap: wrap; }
+ .step { font-size: 12px; color: #94a3b8; background: rgba(30,41,59,.7); border: 1px solid #334155;
+         padding: 6px 12px; border-radius: 999px; }
+ .step b { color: #38bdf8; }
+ .wrap { display: flex; gap: 16px; padding: 0 22px 26px; flex-wrap: wrap; align-items: flex-start; }
+ .col { flex: 1 1 360px; min-width: 320px; }
+ .card { background: rgba(30,41,59,.8); border: 1px solid #334155; border-radius: 16px;
+         padding: 16px 18px; margin-bottom: 14px; }
+ .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.4px; color: #64748b; margin: 0 0 12px; }
+ .pct-row { display: flex; align-items: baseline; gap: 12px; }
+ .big { font-size: 64px; font-weight: 800; line-height: 1;
+        background: linear-gradient(135deg,#38bdf8,#818cf8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+ .delta { font-size: 15px; font-weight: 700; opacity: 0; transition: opacity .4s; }
+ .delta.show { opacity: 1; }
+ .up { color: #34d399; } .down { color: #fbbf24; }
+ .mut { color: #64748b; font-size: 12px; margin-top: 6px; font-family: ui-monospace, monospace; }
+ .bar { height: 12px; background: #0b1220; border-radius: 999px; overflow: hidden; margin-top: 14px; }
+ .bar > div { height: 100%; background: linear-gradient(90deg,#38bdf8,#818cf8); border-radius: 999px;
+              transition: width 1.2s cubic-bezier(.22,1,.36,1); }
+ .barlbl { display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8; margin-top: 6px; }
+ input { width: 100%; font-size: 15px; padding: 13px 14px; border-radius: 12px; border: 1px solid #475569;
+         background: #0b1220; color: #e2e8f0; margin-bottom: 10px; }
+ .btn { font-size: 15px; font-weight: 700; padding: 13px 22px; border: 0; border-radius: 12px;
+        background: linear-gradient(135deg,#38bdf8,#818cf8); color: #0b1220; cursor: pointer; }
+ .btn.ghost { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
+ .btn:active { transform: scale(.98); }
+ .plist { list-style: none; margin: 0 0 8px; padding: 0; font-size: 14px; }
+ .plist li { padding: 7px 0 7px 26px; position: relative; border-bottom: 1px solid rgba(51,65,85,.6); line-height: 1.45; }
+ .plist li:last-child { border-bottom: 0; }
+ .plist.fact li::before { content: "\2713"; position: absolute; left: 4px; color: #34d399; font-weight: 700; }
+ .plist.assume li::before { content: "?"; position: absolute; left: 6px; color: #fbbf24; font-weight: 700; }
+ .plist.risk li::before { content: "!"; position: absolute; left: 7px; color: #f87171; font-weight: 700; }
+ .chip { display: inline-block; font-size: 15px; font-weight: 700; padding: 8px 16px; border-radius: 10px;
+         background: rgba(56,189,248,.14); color: #38bdf8; border: 1px solid rgba(56,189,248,.35); margin: 4px 0 10px; }
+ .reasoning { font-size: 14px; color: #cbd5e1; line-height: 1.55; background: #0b1220; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+ .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #64748b; margin: 10px 0 4px; }
+ #stageln { font-size: 13px; margin-top: 10px; word-break: break-all; }
  a { color: #38bdf8; }
+ .appr { background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.3); border-radius: 10px;
+         padding: 10px 12px; font-size: 13px; margin-bottom: 8px; }
+ .tl { font-size: 12.5px; max-height: 420px; overflow-y: auto; }
+ .tl .e { padding: 7px 0; border-bottom: 1px solid rgba(51,65,85,.55); animation: slidein .5s ease; line-height: 1.45; }
+ @keyframes slidein { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+ .tl .t { color: #64748b; font-family: ui-monospace, monospace; margin-right: 8px; }
+ .k { font-weight: 700; }
+ .k-staged { color: #fbbf24; } .k-approved { color: #38bdf8; } .k-intent { color: #818cf8; }
+ .k-result { color: #34d399; } .k-refused, .k-conflict, .k-error { color: #f87171; }
+ .k-snapshot, .k-reconcile { color: #94a3b8; }
+ .tl .p { color: #94a3b8; font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all; }
+ .pill { font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; }
+ .ok { background: rgba(52,211,153,.14); color: #34d399; }
+ .bad { background: rgba(248,113,113,.14); color: #f87171; }
 </style></head><body>
-<h1>FlagPilot control plane</h1>
+<header>
+ <div class="logo">F</div><h1>FlagPilot</h1>
+ <span class="live"><span class="dot"></span>LIVE</span>
+</header>
+<div class="steps">
+ <span class="step"><b>1</b> describe the goal</span>
+ <span class="step"><b>2</b> approve on your phone</span>
+ <span class="step"><b>3</b> watch the flag move</span>
+</div>
 <div class="wrap">
  <div class="col">
-  <div class="card"><h2>Rollout</h2><div class="big" id="pct">-</div><div class="mut" id="flagmeta"></div></div>
-  <div class="card"><h2>Worker</h2><div id="worker" class="tl">-</div></div>
-  <div class="card"><h2>Ask the agent</h2>
-   <input id="goal" placeholder="e.g. raise checkout_v2 to 20%"> <button onclick="plan()">Plan</button>
-   <pre id="planout">plan appears here</pre>
-   <button id="stagebtn" style="display:none" onclick="stagePlan()">Stage for approval</button>
-   <div id="stageln" class="tl"></div>
+  <div class="card">
+   <h2>Rollout &middot; <span id="flag">checkout_v2</span></h2>
+   <div class="pct-row"><span class="big" id="pct">-</span><span class="delta" id="delta"></span></div>
+   <div class="bar"><div id="barfill" style="width:0%"></div></div>
+   <div class="barlbl"><span id="cohort">cohort: -</span><span id="hash">-</span></div>
+   <div class="mut" id="meta"></div>
   </div>
-  <div class="card"><h2>Pending approvals</h2><div id="appr" class="tl">-</div></div>
+  <div class="card">
+   <h2>System</h2>
+   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span class="pill ok" id="worker">worker -</span>
+    <span class="mut" id="wmeta"></span>
+   </div>
+   <div class="lbl">Pending approvals</div>
+   <div id="appr"><span class="mut">none</span></div>
+  </div>
+  <div class="card">
+   <h2>Audit timeline</h2>
+   <div class="tl" id="timeline">loading...</div>
+  </div>
  </div>
  <div class="col">
-  <div class="card"><h2>Audit timeline</h2><div id="timeline" class="tl">loading...</div></div>
+  <div class="card">
+   <h2>Release agent</h2>
+   <input id="goal" placeholder="e.g. raise checkout_v2 rollout to 20%" value="">
+   <button class="btn" onclick="plan()" id="planbtn">Analyze &amp; plan</button>
+   <div id="planout" style="display:none">
+    <div class="lbl">Verified facts</div><ul class="plist fact" id="facts"></ul>
+    <div class="lbl">Assumptions</div><ul class="plist assume" id="assumptions"></ul>
+    <div class="lbl">Proposed action</div><div id="paction"></div>
+    <div class="lbl">Reasoning</div><div class="reasoning" id="reasoning"></div>
+    <div class="lbl" id="risklbl" style="display:none">Risks</div><ul class="plist risk" id="risks"></ul>
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+     <button class="btn" id="stagebtn" onclick="stagePlan()">Stage for approval</button>
+     <span class="mut" id="llm"></span>
+    </div>
+    <div id="stageln"></div>
+   </div>
+  </div>
  </div>
 </div>
 <script>
-let lastPlan = null;
+let lastPlan = null, lastPct = null;
+function esc(s){ const d = document.createElement('div'); d.textContent = String(s); return d.innerHTML; }
 async function j(u, opt){ const r = await fetch(u, opt); return r.json(); }
+function fmtTime(ts){ return new Date(ts*1000).toLocaleTimeString(); }
 async function refresh(){
   try {
     const s = await j('/api/dashboard-state');
-    document.getElementById('pct').textContent = s.current_pct + '%';
-    document.getElementById('flagmeta').textContent = s.flag + ' / ' + s.environment + ' / hash ' + s.config_hash.slice(0,12);
-    document.getElementById('worker').textContent = s.worker.alive ? ('alive, pid ' + s.worker.pid + ', restarts ' + s.worker.restarts) : 'DEAD';
+    const pct = s.current_pct;
+    document.getElementById('pct').textContent = pct + '%';
+    document.getElementById('barfill').style.width = pct + '%';
+    if (s.cohort) document.getElementById('cohort').textContent = 'cohort: ' + s.cohort.enabled_count + ' / ' + s.cohort.identities + ' identities';
+    document.getElementById('hash').textContent = 'hash ' + s.config_hash.slice(0,10);
+    document.getElementById('meta').textContent = s.flag + ' / ' + s.environment;
+    const d = document.getElementById('delta');
+    if (lastPct !== null && pct !== lastPct){
+      d.textContent = (pct > lastPct ? '\u25B2 +' : '\u25BC ') + (pct - lastPct) + '%';
+      d.className = 'delta show ' + (pct > lastPct ? 'up' : 'down');
+      setTimeout(() => d.classList.remove('show'), 6000);
+    }
+    lastPct = pct;
+    const w = document.getElementById('worker');
+    w.textContent = s.worker.alive ? 'worker alive' : 'worker DEAD';
+    w.className = 'pill ' + (s.worker.alive ? 'ok' : 'bad');
+    document.getElementById('wmeta').textContent = s.worker.alive ? ('pid ' + s.worker.pid + ' \u00B7 restarts ' + s.worker.restarts) : '';
     document.getElementById('appr').innerHTML = s.pending_approvals.length
-      ? s.pending_approvals.map(a => '<div><a href="/approve/'+a.approval_id+'">'+a.approval_id.slice(0,8)+'</a> '+JSON.stringify(a.action)+' ttl '+Math.round(a.ttl)+'s</div>').join('')
+      ? s.pending_approvals.map(a => '<div class="appr">\u23F3 <b>' + esc(a.action.kind) + ' \u2192 ' + a.action.pct + '%</b> \u00B7 <a href="/approve/' + a.approval_id + '">open approval</a> \u00B7 ttl ' + Math.round(a.ttl) + 's</div>').join('')
       : '<span class="mut">none</span>';
-    document.getElementById('timeline').innerHTML = s.journal.map(e =>
-      '<div><span class="mut">'+new Date(e.ts*1000).toLocaleTimeString()+'</span> <span class="k">'+e.kind+'</span> '+e.incident_id+' <span class="mut">'+JSON.stringify(e.payload).slice(0,140)+'</span></div>'
-    ).reverse().join('');
-  } catch(e) { console.log(e); }
+    document.getElementById('timeline').innerHTML = s.journal.slice().reverse().map(e =>
+      '<div class="e"><span class="t">' + fmtTime(e.ts) + '</span><span class="k k-' + e.kind + '">' + e.kind + '</span> ' + esc(e.incident_id) +
+      '<div class="p">' + esc(JSON.stringify(e.payload)).slice(0, 220) + '</div></div>').join('');
+  } catch(e) { /* transient */ }
 }
 async function plan(){
-  const goal = document.getElementById('goal').value;
-  document.getElementById('planout').textContent = 'thinking...';
+  const goal = document.getElementById('goal').value.trim();
+  if (!goal) return;
+  document.getElementById('planbtn').textContent = 'Analyzing\u2026';
+  document.getElementById('planout').style.display = 'block';
+  document.getElementById('facts').innerHTML = '<li>gathering live evidence from Flagsmith + the demo app\u2026</li>';
+  document.getElementById('assumptions').innerHTML = ''; document.getElementById('risks').innerHTML = '';
+  document.getElementById('paction').innerHTML = ''; document.getElementById('reasoning').textContent = '';
   lastPlan = await j('/api/plan', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({goal})});
-  const p = Object.assign({}, lastPlan); delete p.evidence;
-  document.getElementById('planout').textContent = JSON.stringify(p, null, 1);
+  document.getElementById('planbtn').textContent = 'Analyze & plan';
+  document.getElementById('facts').innerHTML = (lastPlan.facts||[]).map(f => '<li>' + esc(f) + '</li>').join('') || '<li>none</li>';
+  document.getElementById('assumptions').innerHTML = (lastPlan.assumptions||[]).map(f => '<li>' + esc(f) + '</li>').join('') || '<li>none</li>';
+  const rk = (lastPlan.risks||[]);
+  document.getElementById('risklbl').style.display = rk.length ? 'block' : 'none';
+  document.getElementById('risks').innerHTML = rk.map(f => '<li>' + esc(f) + '</li>').join('');
+  document.getElementById('paction').innerHTML = lastPlan.proposed_action
+    ? '<span class="chip">' + esc(lastPlan.proposed_action.kind) + ' \u2192 ' + lastPlan.proposed_action.pct + '%</span>' : '<span class="mut">no action proposed</span>';
+  document.getElementById('reasoning').textContent = lastPlan.reasoning || '';
+  document.getElementById('llm').textContent = 'model: ' + (lastPlan.llm || '?');
   document.getElementById('stagebtn').style.display = lastPlan.proposed_action ? 'inline-block' : 'none';
 }
 async function stagePlan(){
-  if(!lastPlan) return;
+  if (!lastPlan) return;
   const r = await j('/api/plan/stage', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({plan: lastPlan})});
-  document.getElementById('stageln').innerHTML = r.staged ? ('staged: <a href="'+r.approval_url+'">'+r.approval_url+'</a>') : ('not staged: '+r.reason);
+  document.getElementById('stageln').innerHTML = r.staged
+    ? '\u2705 staged. Approval link: <a href="' + r.approval_url + '">' + r.approval_url + '</a>' : 'not staged: ' + esc(r.reason);
   refresh();
 }
-refresh(); setInterval(refresh, 5000);
+refresh(); setInterval(refresh, 3000);
 </script></body></html>'''
 
 @app.route('/dashboard')
@@ -176,7 +343,23 @@ def dashboard_state():
              'pid': _worker.pid if _worker else None, 'restarts': _restarts}
     return jsonify(flag=A_FLAG, environment='Development',
                    current_pct=m.current_pct(seg), config_hash=m.intent_hash(seg),
-                   worker=w, pending_approvals=pend, journal=J.read()[-80:])
+                   worker=w, pending_approvals=pend, journal=J.read()[-80:],
+                   cohort=_cohort_cached())
+
+_cohort_cache = {'ts': 0, 'data': None}
+def _cohort_cached():
+    import urllib.request
+    now = time.time()
+    if now - _cohort_cache['ts'] < 8 and _cohort_cache['data'] is not None:
+        return _cohort_cache['data']
+    try:
+        app_base = os.environ.get('APP_BASE', 'https://flagpilot-2dtm.onrender.com')
+        with urllib.request.urlopen(f'{app_base}/cohort-probe', timeout=20) as r:
+            _cohort_cache['data'] = json.load(r)
+            _cohort_cache['ts'] = now
+    except Exception:
+        pass
+    return _cohort_cache['data']
 
 @app.route('/api/plan', methods=['POST'])
 def api_plan():
