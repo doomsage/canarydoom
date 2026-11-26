@@ -111,7 +111,7 @@ def plan(goal):
     p['goal'] = goal
     return p
 
-def stage(p, incident_id=None, ttl_seconds=900):
+def stage(p, incident_id=None, ttl_seconds=900, local=None):
     """Stage the plan's proposed action for human approval. Hash-bound."""
     action = p.get('proposed_action')
     if not action:
@@ -125,6 +125,13 @@ def stage(p, incident_id=None, ttl_seconds=900):
     data = json.dumps({'incident_id': incident_id, 'flag': T.FLAG_NAME,
                        'environment': 'Development', 'action': action,
                        'expected_config_hash': h, 'ttl_seconds': ttl_seconds}).encode()
+    if local is not None:
+        # In-process call: avoids an HTTP round trip through the public proxy to ourselves.
+        obj, code = local(json.loads(data))
+        if code != 200:
+            return {'staged': False, 'reason': f"refused by control plane: {obj.get('error', code)}"}
+        return {'staged': True, 'incident_id': incident_id, 'approval_url': obj['url'],
+                'approval_id': obj['approval_id'], 'config_hash': h}
     req = urllib.request.Request(f'{CONTROL_BASE}/api/stage', data=data, method='POST',
                                  headers={'Content-Type': 'application/json'})
     try:

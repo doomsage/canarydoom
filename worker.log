@@ -33,3 +33,4 @@ sqlite3.OperationalError: no such table: approvals
 [worker] incB intent {"approval_id": "a7f955c2-884a-480e-860e-18d7a0465d34", "action": {"pct": 25, "type": "set_segment_pct"}, "action_hash": "3eb52a6356bd732c667cced818d3be5bb7f9176b64cbb77c2874cd84eece2264", "preflight_
 [worker] start, reconciling
 [worker] incB result {"applied": {"pct": 25, "type": "set_segment_pct"}, "note": "reconciled: write had landed before crash"}
+[worker] start, reconciling

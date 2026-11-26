@@ -202,25 +202,32 @@ def _recent_unique_ids(window_s=3600):
         ev = json.load(r).get('events', [])
     return len({e.get('identity') for e in ev})
 
+def _stage_core(d, root):
+    """Shared by /api/stage and the in-process planner path. Returns (obj, code)."""
+    need = ('incident_id', 'flag', 'environment', 'action', 'expected_config_hash')
+    missing = [k for k in need if k not in d]
+    if missing:
+        return {'error': f'missing: {missing}'}, 400
+    err = _validate_stage(d)
+    if err:
+        resp = err[0] if isinstance(err, tuple) else err
+        code = err[1] if isinstance(err, tuple) else resp.status_code
+        return resp.get_json(), code
+    aid = A.create(d['incident_id'], d['flag'], d['environment'],
+                   d['action'], d['expected_config_hash'],
+                   ttl_seconds=int(d.get('ttl_seconds', 900)))
+    J.append(d['incident_id'], 'staged', {'approval_id': aid, 'action': d['action']})
+    return {'approval_id': aid, 'url': f'{root}approve/{aid}'}, 200
+
 @app.route('/api/stage', methods=['POST'])
 def stage():
     """Create an approval for an intended change. The caller must have read the
     live config and computed expected_config_hash; the worker re-verifies it
     before writing. Human approval is still required to execute."""
     d = request.get_json(force=True)
-    need = ('incident_id', 'flag', 'environment', 'action', 'expected_config_hash')
-    missing = [k for k in need if k not in d]
-    if missing:
-        return jsonify(error=f'missing: {missing}'), 400
-    err = _validate_stage(d)
-    if err:
-        return err
-    aid = A.create(d['incident_id'], d['flag'], d['environment'],
-                   d['action'], d['expected_config_hash'],
-                   ttl_seconds=int(d.get('ttl_seconds', 900)))
-    J.append(d['incident_id'], 'staged', {'approval_id': aid, 'action': d['action']})
     root = request.url_root.replace('http://', 'https://', 1)
-    return jsonify(approval_id=aid, url=f'{root}approve/{aid}')
+    obj, code = _stage_core(d, root)
+    return jsonify(obj), code
 
 
 DASH = '''<!doctype html>
@@ -530,9 +537,27 @@ async function stagePlan(){
   if (!lastPlan || sb.disabled) return;
   const me = ++runId, snap = lastPlan;
   lockAll(true, 'stagebtn', 'Staging\u2026');
-  let r = null;
-  try { r = await j('/api/plan/stage', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({plan: snap})}); }
-  catch(e) { r = {staged:false, reason:'could not reach the control plane'}; }
+  let r = null, uncertain = false;
+  try {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 60000);
+    r = await j('/api/plan/stage', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({plan: snap}), signal: ctl.signal});
+    clearTimeout(tm);
+  } catch(e) { uncertain = true; }
+  if (me !== runId) return;
+  if (uncertain || (r && !r.staged && /timed out|stage failed/i.test(r.reason || ''))) {
+    // The request may have succeeded server-side. Reconcile against live pending approvals before declaring failure.
+    const want = snap.proposed_action || {};
+    let found = null;
+    for (let k = 0; k < 3 && !found; k++) {
+      try {
+        const st = await j('/api/dashboard-state');
+        found = (st.pending_approvals || []).find(a => a.action && a.action.kind === want.kind && a.action.pct === want.pct) || null;
+      } catch(e) {}
+      if (!found) await new Promise(res => setTimeout(res, 1500));
+    }
+    if (found) { r = {staged:true, approval_url: location.origin + '/approve/' + encodeURIComponent(found.approval_id)}; }
+    else if (uncertain) { r = {staged:false, reason:'the request timed out and no approval showed up. Nothing was created. Try again.'}; }
+  }
   if (me !== runId) return;
   if (r.staged) {
     lastPlan = null;
@@ -543,7 +568,7 @@ async function stagePlan(){
     document.getElementById('stageln').innerHTML = '<div class="staged"><span class="ok2">\u2713 Staged. Waiting for your approval.</span><a class="lnkbtn" target="_blank" rel="noopener" href="' + esc(r.approval_url) + '">Open approval page \u2192</a></div>';
   } else {
     unlock('stagebtn');
-    document.getElementById('stageln').innerHTML = 'not staged: ' + esc(r.reason || 'refused');
+    document.getElementById('stageln').innerHTML = 'Not staged, nothing was created: ' + esc(r.reason || 'refused');
   }
   refresh();
 }
@@ -637,7 +662,8 @@ def api_plan_stage():
     p = (request.get_json(force=True) or {}).get('plan')
     if not p:
         return jsonify(error='plan required'), 400
-    return jsonify(AG.stage(p))
+    root = request.url_root.replace('http://', 'https://', 1)
+    return jsonify(AG.stage(p, local=lambda d: _stage_core(d, root)))
 
 @app.route('/approve/<aid>')
 def page(aid):
