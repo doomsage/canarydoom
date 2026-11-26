@@ -331,6 +331,11 @@ DASH = '''<!doctype html>
  .plist li { animation: rise .45s cubic-bezier(.22,1,.36,1) both; } .plist li:nth-child(2) { animation-delay:.05s } .plist li:nth-child(3) { animation-delay:.1s } .plist li:nth-child(4) { animation-delay:.15s } .plist li:nth-child(5) { animation-delay:.2s }
  .chip { transition: transform .2s; } .chip:hover { transform: scale(1.04); }
  .tl::-webkit-scrollbar { width: 6px; } .tl::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+ .lnkbtn { display:inline-block; white-space:nowrap; text-decoration:none; font-weight:800; font-size:14px; padding:10px 16px; border-radius:11px; background:linear-gradient(135deg,#fbbf24,#f59e0b); color:#1c1304; box-shadow:0 6px 18px rgba(245,158,11,.25); transition: transform .15s cubic-bezier(.22,1,.36,1), box-shadow .2s; }
+ .lnkbtn:hover { transform: translateY(-2px); box-shadow:0 10px 26px rgba(245,158,11,.4); } .lnkbtn:active { transform: translateY(1px) scale(.96); }
+ .appr { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+ .staged { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 14px; border-radius:12px; background:rgba(52,211,153,.08); border:1px solid rgba(52,211,153,.3); }
+ .staged .ok2 { color:#34d399; font-weight:700; font-size:14px; }
  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style></head><body>
 <header>
@@ -428,7 +433,7 @@ async function refresh(){
     w.className = 'pill ' + (s.worker.alive ? 'ok' : 'bad');
     document.getElementById('wmeta').textContent = s.worker.alive ? ('pid ' + s.worker.pid + ' \u00B7 restarts ' + s.worker.restarts) : '';
     document.getElementById('appr').innerHTML = s.pending_approvals.length
-      ? s.pending_approvals.map(a => '<div class="appr">\u23F3 <b>' + esc(a.action.kind) + ' \u2192 ' + a.action.pct + '%</b> \u00B7 <a href="/approve/' + a.approval_id + '">open approval</a> \u00B7 ttl ' + Math.round(a.ttl) + 's</div>').join('')
+      ? s.pending_approvals.map(a => '<div class="appr"><div><b>' + esc(a.action.kind) + ' \u2192 ' + esc(String(a.action.pct)) + '%</b><div class="mut" style="margin:2px 0 0">expires in ' + Math.round(a.ttl) + 's</div></div><a class="lnkbtn" target="_blank" rel="noopener" href="/approve/' + encodeURIComponent(a.approval_id) + '">Review &amp; approve \u2192</a></div>').join('')
       : '<span class="mut">none</span>';
     document.getElementById('timeline').innerHTML = !s.journal.length ? '<div class="mut">No events yet. Run the agent above and every step (staged, approved, snapshot, applied, recovery) is recorded here.</div>' : s.journal.slice().reverse().map(e => { const key = e.incident_id + '|' + e.seq + '|' + e.kind; const fresh = !firstLoad && !seen.has(key); seen.add(key); return '<div class="e' + (fresh ? ' new' : '') + '"><span class="t">' + fmtTime(e.ts) + '</span><span class="k k-' + String(e.kind).replace(/[^a-z0-9_-]/gi, '') + '">' + esc(e.kind) + '</span> ' + esc(e.incident_id) +
       '<div class="p">' + esc(JSON.stringify(e.payload)).slice(0, 220) + '</div></div>'; }).join('');
@@ -535,7 +540,7 @@ async function stagePlan(){
     sb.dataset.old = '\u2713 Staged'; 
     unlock('stagebtn');
     sb.classList.add('done'); sb.disabled = true;
-    document.getElementById('stageln').innerHTML = '\u2705 staged. Open the approval link on your phone: <a href="' + esc(r.approval_url) + '">' + esc(r.approval_url) + '</a>';
+    document.getElementById('stageln').innerHTML = '<div class="staged"><span class="ok2">\u2713 Staged. Waiting for your approval.</span><a class="lnkbtn" target="_blank" rel="noopener" href="' + esc(r.approval_url) + '">Open approval page \u2192</a></div>';
   } else {
     unlock('stagebtn');
     document.getElementById('stageln').innerHTML = 'not staged: ' + esc(r.reason || 'refused');

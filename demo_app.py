@@ -65,28 +65,32 @@ SHELL_CSS = """
   @keyframes dpop { from { transform: scale(0); } to { transform: scale(1); } }
   tr { transition: background .15s; } tbody tr:hover, table tr:hover td { background:#f8fafc; }
   .pill { letter-spacing:.2px; }
+  button.ctl { display:flex; align-items:center; gap:12px; width:100%; padding:10px 14px; border-radius:14px; border:1px solid var(--line); background:#f1f5f9; color:var(--ink); font-size:15px; font-weight:700; text-align:left; }
+  button.ctl .knob { width:46px; height:26px; border-radius:999px; background:#cbd5e1; position:relative; flex:none; transition:background .25s; } button.ctl .knob::after { content:''; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.25); transition:transform .25s cubic-bezier(.34,1.56,.64,1); }
+  button.ctl.on { background:#fee2e2; border-color:#fecaca; } button.ctl.on .knob { background:#ef4444; } button.ctl.on .knob::after { transform:translateX(20px); } button.ctl:disabled { opacity:.6; }
+  .btn.loading { opacity:.8; pointer-events:none; } .prog { display:none; height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-top:14px; } .prog i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--sky),var(--ind)); border-radius:999px; transition:width .2s; }
+  nav a.back { font-weight:600; border:1px solid var(--line); background:#fff; }
+  .tip { position:absolute; z-index:5; transform:translate(-50%,-100%); background:#0f172a; color:#fff; font-size:12px; font-weight:700; padding:5px 10px; border-radius:8px; white-space:nowrap; pointer-events:none; box-shadow:0 6px 18px rgba(15,23,42,.3); animation:tipin .18s cubic-bezier(.34,1.56,.64,1); } .tip::after { content:''; position:absolute; left:50%; bottom:-4px; width:8px; height:8px; background:#0f172a; transform:translateX(-50%) rotate(45deg); } .tip small { font-weight:500; opacity:.7; margin-left:6px; }
+  @keyframes tipin { from { opacity:0; transform:translate(-50%,-80%) scale(.85); } to { opacity:1; } }
+  .dots i.sel { outline:2px solid #0f172a; outline-offset:1px; transform:scale(1.4); } .dots i { cursor:pointer; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 """
 NAV = """<nav><a class="brand" href="/"><span class="logo">F</span>FlagPilot</a>
- <a class="l {{ 'on' if cur=='checkout' }}" href="/checkout">Checkout</a>
- <a class="l {{ 'on' if cur=='events' }}" href="/events">Events</a>
- <a class="l {{ 'on' if cur=='cohort' }}" href="/cohort-probe">Cohort</a>
- <a class="l" href="https://flagpilot-control.onrender.com/dashboard">Control plane</a></nav>"""
-def page(title, body_tpl, cur='', **ctx):
+ {% if back %}<a class="l back" href="/">&larr; Home</a>{% endif %}</nav>"""
+def page(title, body_tpl, cur='', back=True, **ctx):
     tpl = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
            '<meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }} - FlagPilot</title>'
            '<style>' + SHELL_CSS + '</style></head><body><main>' + NAV + body_tpl +
            '<footer>FlagPilot &middot; built for Toggle Wars with Flagsmith &middot; AI assistance (Instinct) disclosed</footer></main>'
            '<script>document.querySelectorAll(".stat b").forEach(function(el){var m=el.textContent.trim().match(/^(\\d+(?:\\.\\d+)?)(%?)$/);if(!m||matchMedia("(prefers-reduced-motion: reduce)").matches)return;var to=parseFloat(m[1]),dec=m[1].indexOf(".")>-1?1:0,t0=performance.now();(function f(n){var k=Math.min(1,(n-t0)/900),e=1-Math.pow(1-k,3);el.textContent=(to*e).toFixed(dec)+m[2];if(k<1)requestAnimationFrame(f)})(t0)});</script></body></html>')
-    return render_template_string(tpl, title=title, cur=cur, **ctx)
+    return render_template_string(tpl, title=title, cur=cur, back=back, **ctx)
 def wants_html():
     if request.args.get('format') == 'json': return False
     return 'text/html' in request.headers.get('Accept', '')
 
 LANDING_BODY = """
 <div class="hero"><h1>Release features without the 3 AM panic.</h1>
- <p>FlagPilot is an AI release agent for Flagsmith. It watches live telemetry, finds the root cause when errors appear, and proposes a rollout change. A human approves it on their phone. Nothing ships without that tap.</p>
- <a class="btn" href="https://flagpilot-control.onrender.com/dashboard">Open the control plane</a></div>
+ <p>FlagPilot is an AI release agent for Flagsmith. It watches live telemetry, finds the root cause when errors appear, and proposes a rollout change. A human approves it on their phone. Nothing ships without that tap.</p></div>
 <div class="chips"><span>Flag: checkout_v2</span><span>3 safety gates</span><span>Human approval</span><span>Free tier</span></div>
 <a class="tile" href="https://flagpilot-control.onrender.com/dashboard" style="display:flex;align-items:center;gap:14px;border:1px solid #38bdf8;background:linear-gradient(135deg,#f0f9ff,#eef2ff)">
  <span class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#fff;display:grid;place-items:center;font-weight:900;font-size:20px;flex:none">&#8594;</span>
@@ -176,7 +180,7 @@ CHECKOUT_PAGE = """<!doctype html>
     <input name="identity" placeholder="Try identity, e.g. user_042" value="{{ identity if identity != 'anonymous' else '' }}">
     <button type="submit">Check</button>
   </form>
-  <p class="muted"><a href="/">&larr; FlagPilot home</a> &middot; <a href="https://flagpilot-control.onrender.com/dashboard">Agent dashboard</a> &middot; <a href="/events">Events</a> &middot; <a href="/cohort-probe">Cohort</a> &middot; <a href="/checkout?identity={{ identity }}&format=json">JSON</a></p>
+  <p class="muted"><a href="/">&larr; Home</a> &middot; <a href="/checkout?identity={{ identity }}&format=json">JSON</a></p>
 </main>
 </body>
 </html>
@@ -198,16 +202,38 @@ def db():
 
 @app.route('/')
 def index():
-    return page('Home', LANDING_BODY)
+    return page('Home', LANDING_BODY, back=False)
 
 @app.route('/health')
 def health():
     if wants_html():
         with _lock: f = _fault_on
-        return page('Health', """<h1>Health</h1><p class="sub">Liveness check for this service.</p>
-        <div class="grid"><div class="stat"><span>Service</span><b><span class="pill ok">OK</span></b></div>
-        <div class="stat"><span>Fault switch</span><b><span class="pill {{ 'bad' if f else 'neu' }}">{{ 'ON' if f else 'OFF' }}</span></b></div></div>
-        <p class="muted" style="margin-top:14px">Machine-readable: <a href="/health?format=json">/health?format=json</a></p>""", f=f)
+        return page('Health', """<h1>Health</h1><p class="sub">Service status and demo controls.</p>
+        <div class="grid g2"><div class="stat"><span>Service</span><b><span class="pill ok">OK</span></b></div>
+        <div class="stat"><span>Fault switch</span><b><span class="pill {{ 'bad' if f else 'neu' }}" id="fpill">{{ 'ON' if f else 'OFF' }}</span></b></div></div>
+        <div class="card"><h2>Fault switch</h2>
+         <p class="muted" style="margin:0 0 12px">ON makes users on the new checkout (v2) get 504 errors. This is the incident the agent detects and rolls back.</p>
+         <button class="ctl {{ 'on' if f }}" id="fbtn" type="button" role="switch" aria-checked="{{ 'true' if f else 'false' }}"><span class="knob"></span><span class="lab" id="flab">{{ 'Fault ON' if f else 'Fault OFF' }}</span></button></div>
+        <div class="card"><h2>User traffic</h2>
+         <p class="muted" style="margin:0 0 12px">Sends one checkout request for each of the 300 test users, so the agent has fresh telemetry.</p>
+         <button class="btn" id="tbtn" type="button">Generate user traffic</button>
+         <div class="prog" id="prog"><i id="progfill"></i></div><div class="muted" id="ptxt" style="margin-top:8px"></div></div>
+        <script>
+        (function(){
+          var fb=document.getElementById('fbtn'), fl=document.getElementById('flab'), fp=document.getElementById('fpill');
+          function paint(on){ fb.classList.toggle('on',on); fb.setAttribute('aria-checked',on?'true':'false'); fl.textContent=on?'Fault ON':'Fault OFF'; fp.textContent=on?'ON':'OFF'; fp.className='pill '+(on?'bad':'neu'); }
+          fb.onclick=function(){ if(fb.disabled)return; var want=!fb.classList.contains('on'); fb.disabled=true; fl.textContent='Switching...';
+            fetch('/fault/'+(want?'on':'off')).then(function(r){return r.json()}).then(function(j){paint(!!j.fault_on)}).catch(function(){paint(!want)}).then(function(){fb.disabled=false}); };
+          var tb=document.getElementById('tbtn'), pr=document.getElementById('prog'), pf=document.getElementById('progfill'), pt=document.getElementById('ptxt');
+          tb.onclick=function(){ if(tb.disabled)return; tb.disabled=true; tb.classList.add('loading'); tb.textContent='Sending traffic...'; pr.style.display='block';
+            var ids=[]; for(var i=1;i<=300;i++) ids.push('user_'+String(i).padStart(3,'0'));
+            var done=0, errs=0, next=0, N=ids.length;
+            function worker(){ if(next>=N) return Promise.resolve(); var id=ids[next++];
+              return fetch('/checkout?format=json&identity='+id).then(function(r){ if(!r.ok) errs++; }).catch(function(){errs++}).then(function(){ done++; pf.style.width=(100*done/N)+'%'; pt.textContent=done+' / '+N+' users'; return worker(); }); }
+            Promise.all([worker(),worker(),worker(),worker(),worker(),worker()]).then(function(){ tb.disabled=false; tb.classList.remove('loading'); tb.textContent='Generate user traffic'; pt.textContent='Done: '+N+' requests sent'+(errs?(', '+errs+' returned errors (expected if the fault switch is ON)'):', no errors'); });
+          };
+        })();
+        </script>""", f=f)
     return jsonify(ok=True)
 
 @app.errorhandler(404)
@@ -318,10 +344,11 @@ def cohort_probe():
             return jsonify(error=str(e)), 500
     if wants_html():
         onset = set(on)
-        return page('Cohort', """<h1>Rollout cohort</h1><p class="sub">Each square is one test identity. Blue squares currently get the new checkout (v2). Assignment is stable: raising the percentage only adds identities.</p>
+        return page('Cohort', """<h1>Rollout cohort</h1><p class="sub">Each square is one test identity. Blue squares currently get the new checkout (v2). Tap a square to see who it is. Assignment is stable: raising the percentage only adds identities.</p>
         <div class="grid g3"><div class="stat"><span>Identities</span><b>{{ n }}</b></div><div class="stat"><span>On v2</span><b>{{ k }}</b></div>
         <div class="stat"><span>Share</span><b>{{ pct }}%</b></div></div>
-        <div class="card"><div class="dots">{% for i in ids %}<i class="{{ 'on' if i in onset }}" style="--i:{{ loop.index }}" title="{{ i }}"></i>{% endfor %}</div></div>
+        <div class="card" id="cmap" style="position:relative"><div class="dots">{% for i in ids %}<i class="{{ 'on' if i in onset }}" style="--i:{{ loop.index }}" data-id="{{ i }}"></i>{% endfor %}</div></div>
+        <script>(function(){var card=document.getElementById("cmap"),tip=null,sel=null;function clear(){if(tip){tip.remove();tip=null}if(sel){sel.classList.remove("sel");sel=null}}card.addEventListener("click",function(e){var t=e.target;if(!t.matches||!t.matches(".dots i")){clear();return}if(sel===t){clear();return}clear();sel=t;t.classList.add("sel");tip=document.createElement("div");tip.className="tip";tip.innerHTML=t.dataset.id+"<small>"+(t.classList.contains("on")?"v2":"v1")+"</small>";card.appendChild(tip);var cr=card.getBoundingClientRect(),r=t.getBoundingClientRect();var x=r.left-cr.left+r.width/2,tw=tip.offsetWidth/2;x=Math.max(tw+4,Math.min(cr.width-tw-4,x));tip.style.left=x+"px";tip.style.top=(r.top-cr.top-8)+"px"});document.addEventListener("click",function(e){if(!card.contains(e.target))clear()})})();</script>
         <p class="muted">JSON: <a href="/cohort-probe?format=json">/cohort-probe?format=json</a></p>""",
         cur='cohort', n=n, k=len(on), pct=round(100*len(on)/n,1), ids=allids, onset=onset)
     return jsonify(identities=n, enabled_count=len(on), sample=on[:5])
