@@ -97,4 +97,4 @@ def cohort_probe():
     return jsonify(identities=n, enabled_count=len(on), sample=on[:5])
 
 if __name__ == '__main__':
-    app.run(host='127.0.0.1', port=8100, threaded=True)
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', '8100')), threaded=True)
