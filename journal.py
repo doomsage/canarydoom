@@ -22,11 +22,11 @@ def append(incident_id, kind, payload):
 def read(incident_id=None):
     c = _c()
     if incident_id:
-        rows = c.execute('SELECT seq,ts,kind,payload FROM journal WHERE incident_id=? ORDER BY seq', (incident_id,)).fetchall()
+        rows = c.execute('SELECT seq,ts,incident_id,kind,payload FROM journal WHERE incident_id=? ORDER BY seq', (incident_id,)).fetchall()
     else:
-        rows = c.execute('SELECT seq,ts,kind,payload FROM journal ORDER BY seq').fetchall()
+        rows = c.execute('SELECT seq,ts,incident_id,kind,payload FROM journal ORDER BY seq').fetchall()
     c.close()
-    return [dict(seq=r[0], ts=r[1], kind=r[2], payload=json.loads(r[3])) for r in rows]
+    return [dict(seq=r[0], ts=r[1], incident_id=r[2], kind=r[3], payload=json.loads(r[4])) for r in rows]
 
 def latest_kind(incident_id):
     rows = read(incident_id)

@@ -1,9 +1,6 @@
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
 .env
 deploy_key
-deploy_key.pub
-venv/
-__pycache__/
-flagpilot.db*
-c25.json
-cohort_now.json
-*.log
