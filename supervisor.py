@@ -249,7 +249,13 @@ DASH = '''<!doctype html>
  .btn { font-size: 15px; font-weight: 700; padding: 13px 22px; border: 0; border-radius: 12px;
         background: linear-gradient(135deg,#38bdf8,#818cf8); color: #0b1220; cursor: pointer; }
  .btn.ghost { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
- .btn:active { transform: scale(.98); }
+ .btn:active { transform: scale(.96); filter: brightness(.9); }
+ .btn:disabled { opacity:.55; cursor:not-allowed; transform:none; filter:none; }
+ .btn.loading { position:relative; }
+ .btn.loading::before { content:''; display:inline-block; width:13px; height:13px; margin-right:9px; vertical-align:-2px;
+   border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation: fpspin .7s linear infinite; }
+ .btn.done { background:#14532d; color:#86efac; border:1px solid #22c55e; opacity:1; }
+ @keyframes fpspin { to { transform: rotate(360deg); } }
  @media (max-width: 760px) { .col.agent { order: -1; } .col { min-width: 0; flex-basis: 100%; }
    #goal { font-size: 16px; } .big { font-size: 56px; } }
  .plist { list-style: none; margin: 0 0 8px; padding: 0; font-size: 14px; }
@@ -366,46 +372,85 @@ async function refresh(){
       '<div class="p">' + esc(JSON.stringify(e.payload)).slice(0, 220) + '</div></div>').join('');
   } catch(e) { /* transient */ }
 }
+let busyN = 0, runId = 0;
+const LABELS = {planbtn:'Analyze & plan', rcbtn:'Why are errors happening?', stagebtn:'Stage for approval'};
+function lockAll(on, activeId, text){
+  document.querySelectorAll('#agentcard button').forEach(x => {
+    x.disabled = on;
+    x.classList.toggle('loading', on && x.id === activeId);
+    if (x.id === activeId && on) { x.dataset.old = x.textContent; x.textContent = text; }
+  });
+  document.getElementById('goal').disabled = on;
+}
+function unlock(activeId){
+  const x = document.getElementById(activeId);
+  if (x && x.dataset.old) { x.textContent = x.dataset.old; delete x.dataset.old; }
+  lockAll(false, null);
+  const sb = document.getElementById('stagebtn');
+  if (sb.classList.contains('done')) sb.disabled = true;
+}
+function clearPlan(){
+  lastPlan = null;
+  document.getElementById('planout').style.display = 'none';
+  document.getElementById('stagebtn').style.display = 'none';
+  document.getElementById('stagebtn').classList.remove('done');
+  document.getElementById('stagebtn').textContent = LABELS.stagebtn;
+  ['facts','assumptions','risks','paction','stageln','llm'].forEach(i => document.getElementById(i).innerHTML = '');
+  document.getElementById('reasoning').textContent = '';
+  document.getElementById('risklbl').style.display = 'none';
+}
 async function plan(){
   const goal = document.getElementById('goal').value.trim();
-  if (!goal) return;
-  document.getElementById('planbtn').textContent = 'Analyzing\u2026';
+  if (!goal || document.getElementById('planbtn').disabled) return;
+  const me = ++runId;
+  clearPlan();
+  document.getElementById('rcout').style.display = 'none';
+  lockAll(true, 'planbtn', 'Analyzing\u2026');
   document.getElementById('planout').style.display = 'block';
   document.getElementById('facts').innerHTML = '<li>gathering live evidence from Flagsmith + the demo app\u2026</li>';
-  document.getElementById('assumptions').innerHTML = ''; document.getElementById('risks').innerHTML = '';
-  document.getElementById('paction').innerHTML = ''; document.getElementById('reasoning').textContent = '';
-  lastPlan = await j('/api/plan', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({goal})});
-  document.getElementById('planbtn').textContent = 'Analyze & plan';
-  document.getElementById('facts').innerHTML = (lastPlan.facts||[]).map(f => '<li>' + esc(f) + '</li>').join('') || '<li>none</li>';
-  document.getElementById('assumptions').innerHTML = (lastPlan.assumptions||[]).map(f => '<li>' + esc(f) + '</li>').join('') || '<li>none</li>';
-  const rk = (lastPlan.risks||[]);
+  let p = null;
+  try { p = await j('/api/plan', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({goal})}); }
+  catch(e) { p = null; }
+  if (me !== runId) return;
+  unlock('planbtn');
+  if (!p || p.error) {
+    document.getElementById('facts').innerHTML = '<li>' + esc((p && p.error) || 'could not reach the agent, try again') + '</li>';
+    return;
+  }
+  lastPlan = p;
+  document.getElementById('facts').innerHTML = (p.facts||[]).map(f => '<li>' + esc(f) + '</li>').join('') || '<li>none</li>';
+  document.getElementById('assumptions').innerHTML = (p.assumptions||[]).map(f => '<li>' + esc(f) + '</li>').join('') || '<li>none</li>';
+  const rk = (p.risks||[]);
   document.getElementById('risklbl').style.display = rk.length ? 'block' : 'none';
   document.getElementById('risks').innerHTML = rk.map(f => '<li>' + esc(f) + '</li>').join('');
-  document.getElementById('paction').innerHTML = lastPlan.proposed_action
-    ? '<span class="chip">' + esc(lastPlan.proposed_action.kind) + ' \u2192 ' + lastPlan.proposed_action.pct + '%</span>' : '<span class="mut">no action proposed</span>';
-  document.getElementById('reasoning').textContent = lastPlan.reasoning || '';
-  document.getElementById('llm').textContent = 'model: ' + (lastPlan.llm || '?');
-  document.getElementById('stagebtn').style.display = lastPlan.proposed_action ? 'inline-block' : 'none';
+  document.getElementById('paction').innerHTML = p.proposed_action
+    ? '<span class="chip">' + esc(p.proposed_action.kind) + ' \u2192 ' + esc(p.proposed_action.pct) + '%</span>' : '<span class="mut">no action proposed</span>';
+  document.getElementById('reasoning').textContent = p.reasoning || '';
+  document.getElementById('llm').textContent = 'model: ' + (p.llm || '?');
+  document.getElementById('stagebtn').style.display = p.proposed_action ? 'inline-block' : 'none';
 }
 async function rootCause(){
-  const b = document.getElementById('rcbtn'), o = document.getElementById('rcout');
-  b.disabled = true; b.textContent = 'Investigating...';
-  try {
-    const r = await j('/api/root-cause', {method:'POST'});
-    if (r.error) { o.innerHTML = '<div class="mut">' + esc(r.error) + '</div>'; }
-    else {
-      const ev = (r.error_evidence||[]).map(x => '<li>' + esc(x) + '</li>').join('') || '<li>none</li>';
-      const sa = r.suggested_action ? '<span class="chip">' + esc(r.suggested_action.kind) + ' \u2192 ' + esc(r.suggested_action.pct) + '%</span>' : '<span class="mut">no action suggested</span>';
-      o.innerHTML = '<div class="lbl">Root cause</div><div class="reasoning">' + esc(r.summary||'') + '</div>' +
-        '<div class="lbl">Linked config</div><div class="reasoning">' + esc(JSON.stringify(r.linked_config)) + '</div>' +
-        '<div class="lbl">Error evidence</div><ul class="plist fact">' + ev + '</ul>' +
-        '<div class="lbl">Suggested action</div>' + sa + ' <span class="mut">model: ' + esc(r.llm||'?') + '</span>' +
-        (r.suggested_action ? '<div style="margin-top:10px"><button class="btn" onclick="useSuggestion()">Plan this rollback</button></div>' : '');
-      window.lastRC = r;
-    }
-    o.style.display = 'block';
-  } catch(e) { o.innerHTML = '<div class="mut">could not reach the agent</div>'; o.style.display = 'block'; }
-  b.disabled = false; b.textContent = 'Why are errors happening?';
+  const o = document.getElementById('rcout');
+  if (document.getElementById('rcbtn').disabled) return;
+  const me = ++runId;
+  clearPlan(); o.style.display = 'none'; o.innerHTML = '';
+  lockAll(true, 'rcbtn', 'Investigating\u2026');
+  let r = null;
+  try { r = await j('/api/root-cause', {method:'POST'}); } catch(e) { r = {error:'could not reach the agent, try again'}; }
+  if (me !== runId) return;
+  unlock('rcbtn');
+  if (r.error) { o.innerHTML = '<div class="mut">' + esc(r.error) + '</div>'; }
+  else {
+    const ev = (r.error_evidence||[]).map(x => '<li>' + esc(x) + '</li>').join('') || '<li>none</li>';
+    const sa = r.suggested_action ? '<span class="chip">' + esc(r.suggested_action.kind) + ' \u2192 ' + esc(r.suggested_action.pct) + '%</span>' : '<span class="mut">no action suggested</span>';
+    o.innerHTML = '<div class="lbl">Root cause</div><div class="reasoning">' + esc(r.summary||'') + '</div>' +
+      '<div class="lbl">Linked config</div><div class="reasoning">' + esc(JSON.stringify(r.linked_config)) + '</div>' +
+      '<div class="lbl">Error evidence</div><ul class="plist fact">' + ev + '</ul>' +
+      '<div class="lbl">Suggested action</div>' + sa + ' <span class="mut">model: ' + esc(r.llm||'?') + '</span>' +
+      (r.suggested_action ? '<div style="margin-top:10px"><button class="btn" id="usebtn" onclick="useSuggestion()">Plan this rollback</button></div>' : '');
+    window.lastRC = r;
+  }
+  o.style.display = 'block';
 }
 function useSuggestion(){
   const a = window.lastRC && window.lastRC.suggested_action; if (!a) return;
@@ -413,10 +458,25 @@ function useSuggestion(){
   plan();
 }
 async function stagePlan(){
-  if (!lastPlan) return;
-  const r = await j('/api/plan/stage', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({plan: lastPlan})});
-  document.getElementById('stageln').innerHTML = r.staged
-    ? '\u2705 staged. Approval link: <a href="' + r.approval_url + '">' + r.approval_url + '</a>' : 'not staged: ' + esc(r.reason);
+  const sb = document.getElementById('stagebtn');
+  if (!lastPlan || sb.disabled) return;
+  const me = ++runId, snap = lastPlan;
+  lockAll(true, 'stagebtn', 'Staging\u2026');
+  let r = null;
+  try { r = await j('/api/plan/stage', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({plan: snap})}); }
+  catch(e) { r = {staged:false, reason:'could not reach the control plane'}; }
+  if (me !== runId) return;
+  if (r.staged) {
+    lastPlan = null;
+    sb.classList.add('done');
+    sb.dataset.old = '\u2713 Staged'; 
+    unlock('stagebtn');
+    sb.classList.add('done'); sb.disabled = true;
+    document.getElementById('stageln').innerHTML = '\u2705 staged. Open the approval link on your phone: <a href="' + esc(r.approval_url) + '">' + esc(r.approval_url) + '</a>';
+  } else {
+    unlock('stagebtn');
+    document.getElementById('stageln').innerHTML = 'not staged: ' + esc(r.reason || 'refused');
+  }
   refresh();
 }
 refresh(); setInterval(refresh, 3000);
