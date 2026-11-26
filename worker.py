@@ -57,6 +57,8 @@ def _execute_write(incident_id, p):
     if SLOW: time.sleep(SLOW / 1000)  # crash window: after write, before journal
     log(incident_id, 'result', applied=action, read_back_hash=read_back_hash[:16])
 
+_last_err = {}
+
 def execute(approval):
     incident_id = approval['incident_id']
     action = json.loads(approval['action'])
@@ -71,7 +73,10 @@ def execute(approval):
         seg = m.segment()
         h = m.intent_hash(seg)
     except Exception as e:
-        log(incident_id, 'error', note=f'pre-read failed: {e}')
+        now = time.time()
+        if now - _last_err.get(approval['approval_id'], 0) > 30:  # do not flood the journal while Flagsmith is down
+            _last_err[approval['approval_id']] = now
+            log(incident_id, 'error', note=f'pre-read failed, will retry: {e}')
         return
     if h != approval['expected_config_hash']:
         A.refuse(approval['approval_id'], 'CONFIG_HASH_MISMATCH')
@@ -91,6 +96,10 @@ def execute(approval):
         _verify_recovery_async(incident_id, time.time())
     except Exception as e:
         log(incident_id, 'error', note=f'write failed before confirmation: {e}')
+        try:
+            reconcile_incident(incident_id)  # did it land anyway? retry once if not, else flag a conflict
+        except Exception as e2:
+            log(incident_id, 'error', note=f'reconcile after failed write also failed: {e2}')
 
 def pending():
     c = A._c()  # ensures the approvals table exists

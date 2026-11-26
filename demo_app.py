@@ -100,7 +100,7 @@ LANDING_BODY = """
  <a class="tile" href="/checkout"><i>live</i><b>Checkout</b><small>One request, evaluated against the flag right now. See the v1 or v2 experience for any identity.</small></a>
  <a class="tile" href="/events"><i>telemetry</i><b>Events</b><small>Every request this service served, with error rate and unique identities.</small></a>
  <a class="tile" href="/cohort-probe"><i>cohort</i><b>Cohort</b><small>Which of the 300 test identities are in the rollout, shown as a live map.</small></a>
- <a class="tile" href="/health"><i>status</i><b>Health</b><small>Liveness and the fault switch state.</small></a></div>
+ <a class="tile" href="/health"><i>status</i><b>Health</b><small>Service status, fault switch and a user traffic button.</small></a></div>
 <div class="card"><h2>How it stays safe</h2>
  <p class="sub" style="margin:0">Approval links are single-use, hash-bound and expire. The agent can only call a whitelist of tools. A policy engine refuses big jumps and rollouts without fresh traffic. Every step is written to an audit journal and recovery is verified after each change.</p></div>
 """

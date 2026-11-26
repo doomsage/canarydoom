@@ -34,3 +34,5 @@ sqlite3.OperationalError: no such table: approvals
 [worker] start, reconciling
 [worker] incB result {"applied": {"pct": 25, "type": "set_segment_pct"}, "note": "reconciled: write had landed before crash"}
 [worker] start, reconciling
+[worker] start, reconciling
+[worker] start, reconciling

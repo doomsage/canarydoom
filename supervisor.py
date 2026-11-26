@@ -115,15 +115,19 @@ function describe(a){
 }
 async function tick(){
   if (busy) return;
-  const r = await fetch('/api/approval/'+aid);
   const s = document.getElementById('s'); const b = document.getElementById('b');
+  let r;
+  try { r = await fetch('/api/approval/'+aid); }
+  catch(e) { if (!document.getElementById('act').dataset.ok) { s.className='status st-wait'; s.textContent='Connecting... the server may be waking up'; } return; }
+  if (r.status >= 500) { return; }
   if (r.status === 404){
     document.getElementById('act').innerHTML = 'Unknown approval';
     document.getElementById('meta').innerHTML = '';
     s.className='status st-bad'; s.textContent='This link is invalid or has expired'; b.style.display='none';
     return;
   }
-  const a = await r.json();
+  let a; try { a = await r.json(); } catch(e) { return; }
+  document.getElementById('act').dataset.ok = '1';
   document.getElementById('act').innerHTML = describe(a);
   document.getElementById('meta').innerHTML =
     '<div class="row"><span class="k">environment</span><span class="v">'+esc(a.environment)+'</span></div>'+
@@ -131,16 +135,24 @@ async function tick(){
     '<div class="row"><span class="k">config hash</span><span class="v">'+esc(String(a.expected_config_hash))+'&hellip;</span></div>'+
     '<div class="row"><span class="k">expires in</span><span class="v">'+Math.max(0,Math.round(a.ttl))+'s</span></div>';
   if (a.refused){ s.className='status st-bad'; s.textContent='REFUSED: '+a.refused; b.style.display='none'; }
+  else if (a.consumed && a.outcome === 'failed'){ s.className='status st-bad'; s.textContent='Approved, but the change did NOT apply. Nothing was changed or it needs review. See the dashboard timeline.'; b.style.display='none'; }
+  else if (a.consumed && a.outcome === 'applying'){ s.className='status st-run'; s.textContent='Approved \u2014 applying the change...'; b.style.display='none'; }
   else if (a.consumed){ s.className='status st-done'; s.textContent='\u2713 EXECUTED \u2014 change is live in Flagsmith'; b.style.display='none'; }
-  else if (a.approved){ s.className='status st-run'; s.textContent='Approved \u2014 executor is applying it...'; b.style.display='none'; }
+  else if (a.approved){ s.className='status st-run'; s.textContent='Approved \u2014 executor is applying it...' + (a.ttl < 1 ? ' (taking longer than usual, check the dashboard timeline)' : ''); b.style.display='none'; }
   else if (a.expired){ s.className='status st-bad'; s.textContent='EXPIRED'; b.style.display='none'; }
   else { s.className='status st-wait'; s.textContent='Awaiting your approval'; b.style.display='block'; }
 }
 async function approve(){
   busy = true;
   const bb = document.getElementById('b'); bb.disabled = true; bb.classList.add('busy'); bb.textContent = 'Approving...';
-  await fetch('/api/approval/'+aid+'/approve', {method:'POST'});
-  busy = false; bb.classList.remove('busy'); bb.textContent = 'APPROVE'; tick();
+  let failMsg = '';
+  try {
+    const r = await fetch('/api/approval/'+aid+'/approve', {method:'POST'});
+    if (!r.ok) failMsg = r.status === 404 ? 'This approval is no longer valid.' : 'Could not approve (expired or already used).';
+  } catch(e) { failMsg = 'Network error. Nothing was approved, tap APPROVE again.'; }
+  busy = false; bb.classList.remove('busy'); bb.textContent = 'APPROVE'; bb.disabled = false;
+  await tick();
+  if (failMsg) { const st = document.getElementById('s'); if (document.getElementById('b').style.display !== 'none') { st.className='status st-bad'; st.textContent = failMsg; } }
 }
 tick(); setInterval(tick, 2000);
 </script></body></html>'''
@@ -213,6 +225,15 @@ def _stage_core(d, root):
         resp = err[0] if isinstance(err, tuple) else err
         code = err[1] if isinstance(err, tuple) else resp.status_code
         return resp.get_json(), code
+    ah = A.action_hash(d['action'])
+    c = A._c()
+    rows = c.execute('SELECT approval_id, action_hash, expected_config_hash FROM approvals WHERE approved=0 AND consumed=0 AND refused IS NULL AND expires_at>?', (time.time(),)).fetchall()
+    c.close()
+    for r_ in rows:
+        if r_[1] == ah and r_[2] == d['expected_config_hash']:
+            return {'approval_id': r_[0], 'url': f'{root}approve/{r_[0]}', 'duplicate': True}, 200
+    if len(rows) >= 5:
+        return {'error': 'too many pending approvals (max 5); approve or let them expire first'}, 429
     aid = A.create(d['incident_id'], d['flag'], d['environment'],
                    d['action'], d['expected_config_hash'],
                    ttl_seconds=int(d.get('ttl_seconds', 900)))
@@ -350,6 +371,7 @@ DASH = '''<!doctype html>
  <a href="https://flagpilot-2dtm.onrender.com/" style="margin-left:auto;color:#38bdf8;text-decoration:none;font-size:12px;font-weight:700;border:1px solid #1e3a5f;padding:6px 12px;border-radius:999px">Demo app &#8599;</a>
  <span class="live" style="margin-left:12px"><span class="dot"></span>LIVE</span>
 </header>
+<div id="conn" style="display:none;margin:6px 22px 0;padding:9px 14px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);color:#fbbf24;font-size:13px">Reconnecting to the server. Free hosting can take up to a minute to wake up, this page will fill in on its own.</div>
 <div class="steps">
  <span class="step"><b>1</b> describe the goal</span>
  <span class="step"><b>2</b> approve on your phone</span>
@@ -418,10 +440,35 @@ function tween(el, to, fmt){
 }
 const seen = new Set(); let firstLoad = true;
 async function j(u, opt){ const r = await fetch(u, opt); return r.json(); }
+const KIND_LABEL = {staged:'staged', approved:'approved', approve_failed:'approve failed', snapshot:'snapshot', intent:'intent', result:'applied', recovery:'recovery', refused:'refused', error:'error', conflict:'conflict', reconcile:'reconcile', worker_restart:'worker restart', worker_exit:'worker exit', worker_spawn_error:'worker error'};
+function humanEv(e){
+  const p = e.payload || {}, a = p.action || p.applied || {};
+  const act = a.kind ? (a.kind === 'set_rollout_pct' ? 'rollout to ' + a.pct + '%' : a.kind) : '';
+  switch (e.kind) {
+    case 'staged': return 'Proposed ' + act + '. Waiting for a human to approve.';
+    case 'approved': return 'A human approved the change.';
+    case 'approve_failed': return 'Approval was not accepted (expired or already used).';
+    case 'snapshot': return 'Saved the current Flagsmith config so it can be restored.';
+    case 'intent': return 'Checked the config is unchanged, about to apply ' + act + '.';
+    case 'result': return 'Applied ' + act + ' in Flagsmith and read it back to confirm.';
+    case 'recovery': {
+      const v = {RECOVERED:'Recovered', NOT_RECOVERED:'Not recovered', RECOVERY_UNKNOWN:'Not enough traffic to judge yet'}[p.verdict] || String(p.verdict || 'checked');
+      const n = (p.v2_requests !== undefined) ? ' (' + p.v2_requests + ' v2 requests, ' + (p.v2_errors || 0) + ' errors)' : (p.fresh_events !== undefined ? ' (' + p.fresh_events + ' fresh events)' : '');
+      return v + n + '.';
+    }
+    case 'refused': return 'Refused: ' + String(p.reason || 'policy').replace(/_/g, ' ').toLowerCase() + '.';
+    case 'error': return 'Error: ' + String(p.note || p.reason || 'unknown').slice(0, 120);
+    case 'worker_restart': return 'The executor restarted (' + (p.restarts || 0) + ' so far).';
+    default: return Object.keys(p).length ? JSON.stringify(p).slice(0, 120) : '';
+  }
+}
 function fmtTime(ts){ return new Date(ts*1000).toLocaleTimeString(); }
+function connFail(bad, stale){ const c = document.getElementById('conn'); if (!c) return; c.style.display = (bad || stale) ? 'block' : 'none'; if (stale && !bad) c.textContent = 'Flagsmith is slow to respond, showing the last known values.'; else c.textContent = 'Reconnecting to the server. Free hosting can take up to a minute to wake up, this page will fill in on its own.'; }
 async function refresh(){
   try {
     const s = await j('/api/dashboard-state');
+    if (s.error) { connFail(true); return; }
+    connFail(false, s.stale);
     const pct = s.current_pct;
     const pe = document.getElementById('pct'); pe.classList.remove('skel'); tween(pe, pct, v => v + '%');
     document.getElementById('barfill').style.width = pct + '%';
@@ -442,10 +489,10 @@ async function refresh(){
     document.getElementById('appr').innerHTML = s.pending_approvals.length
       ? s.pending_approvals.map(a => '<div class="appr"><div><b>' + esc(a.action.kind) + ' \u2192 ' + esc(String(a.action.pct)) + '%</b><div class="mut" style="margin:2px 0 0">expires in ' + Math.round(a.ttl) + 's</div></div><a class="lnkbtn" target="_blank" rel="noopener" href="/approve/' + encodeURIComponent(a.approval_id) + '">Review &amp; approve \u2192</a></div>').join('')
       : '<span class="mut">none</span>';
-    document.getElementById('timeline').innerHTML = !s.journal.length ? '<div class="mut">No events yet. Run the agent above and every step (staged, approved, snapshot, applied, recovery) is recorded here.</div>' : s.journal.slice().reverse().map(e => { const key = e.incident_id + '|' + e.seq + '|' + e.kind; const fresh = !firstLoad && !seen.has(key); seen.add(key); return '<div class="e' + (fresh ? ' new' : '') + '"><span class="t">' + fmtTime(e.ts) + '</span><span class="k k-' + String(e.kind).replace(/[^a-z0-9_-]/gi, '') + '">' + esc(e.kind) + '</span> ' + esc(e.incident_id) +
-      '<div class="p">' + esc(JSON.stringify(e.payload)).slice(0, 220) + '</div></div>'; }).join('');
+    document.getElementById('timeline').innerHTML = !s.journal.length ? '<div class="mut">No events yet. Run the agent above and every step (staged, approved, snapshot, applied, recovery) is recorded here.</div>' : s.journal.slice().reverse().map(e => { const key = e.incident_id + '|' + e.seq + '|' + e.kind; const fresh = !firstLoad && !seen.has(key); seen.add(key); return '<div class="e' + (fresh ? ' new' : '') + '"><span class="t">' + fmtTime(e.ts) + '</span><span class="k k-' + String(e.kind).replace(/[^a-z0-9_-]/gi, '') + '">' + esc(KIND_LABEL[e.kind] || e.kind) + '</span> ' + esc(e.incident_id) +
+      '<div class="p" title="' + esc(JSON.stringify(e.payload)).slice(0, 600) + '">' + esc(humanEv(e)) + '</div></div>'; }).join('');
     firstLoad = false;
-  } catch(e) { /* transient */ }
+  } catch(e) { connFail(true); }
 }
 let busyN = 0, runId = 0;
 const LABELS = {planbtn:'Analyze & plan', rcbtn:'Why are errors happening?', stagebtn:'Stage for approval'};
@@ -595,9 +642,32 @@ def _big(e):
 def dashboard():
     return DASH
 
+_seg_cache = {'ts': 0, 'seg': None}
+_seg_lock = threading.Lock()
+def _segment_cached(max_age=2.0):
+    """Shared short cache so N open dashboards do not each hit Flagsmith every 3s;
+    on a Flagsmith failure return the last good value and mark it stale."""
+    now = time.time()
+    if _seg_cache['seg'] is not None and now - _seg_cache['ts'] < max_age:
+        return _seg_cache['seg'], False
+    with _seg_lock:
+        now = time.time()
+        if _seg_cache['seg'] is not None and now - _seg_cache['ts'] < max_age:
+            return _seg_cache['seg'], False
+        try:
+            _seg_cache['seg'] = m.segment(); _seg_cache['ts'] = time.time()
+            return _seg_cache['seg'], False
+        except Exception:
+            if _seg_cache['seg'] is not None:
+                return _seg_cache['seg'], True
+            raise
+
 @app.route('/api/dashboard-state')
 def dashboard_state():
-    seg = m.segment()
+    try:
+        seg, stale = _segment_cached()
+    except Exception as e:
+        return jsonify(error='flagsmith unreachable', detail=str(e)[:120]), 503
     pend = []
     c = A._c()
     rows = c.execute('SELECT approval_id, action, expires_at FROM approvals WHERE approved=0 AND consumed=0 AND refused IS NULL AND expires_at>?', (time.time(),)).fetchall()
@@ -610,7 +680,7 @@ def dashboard_state():
     return jsonify(flag=A_FLAG, environment='Development',
                    current_pct=m.current_pct(seg), config_hash=m.intent_hash(seg),
                    worker=w, pending_approvals=pend, journal=J.read()[-80:],
-                   cohort=_cohort_cached())
+                   cohort=_cohort_cached(), stale=stale)
 
 _cohort_cache = {'ts': 0, 'data': None}
 def _cohort_cached():
@@ -669,6 +739,19 @@ def api_plan_stage():
 def page(aid):
     return PAGE
 
+def _outcome(a):
+    """What actually happened after approval, from the journal (not just the consumed flag)."""
+    if not a['consumed']:
+        return None
+    try:
+        evs = [e for e in J.read(a['incident_id']) if e['ts'] >= (a['approved_at'] or 0)]
+    except Exception:
+        return None
+    for e in reversed(evs):
+        if e['kind'] == 'result': return 'applied'
+        if e['kind'] in ('error', 'conflict'): return 'failed'
+    return 'applying'
+
 @app.route('/api/approval/<aid>')
 def status(aid):
     a = A.get(aid)
@@ -680,7 +763,7 @@ def status(aid):
                    expected_config_hash=a['expected_config_hash'][:16],
                    approved=bool(a['approved']), consumed=bool(a['consumed']),
                    refused=a['refused'], expired=a['expires_at'] < time.time(),
-                   ttl=max(0, a['expires_at'] - time.time()))
+                   ttl=max(0, a['expires_at'] - time.time()), outcome=_outcome(a))
 
 @app.route('/api/approval/<aid>/approve', methods=['POST'])
 def do_approve(aid):
