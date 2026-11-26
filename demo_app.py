@@ -151,9 +151,13 @@ def health():
 @app.route('/fault/<state>')
 def fault(state):
     global _fault_on
+    if state not in ('on', 'off', 'status'):
+        return jsonify(error="use /fault/on, /fault/off or /fault/status"), 400
     with _lock:
-        _fault_on = (state == 'on')
-    return jsonify(fault_on=_fault_on)
+        if state != 'status':
+            _fault_on = (state == 'on')
+        cur = _fault_on
+    return jsonify(fault_on=cur)
 
 @app.route('/checkout')
 def checkout():

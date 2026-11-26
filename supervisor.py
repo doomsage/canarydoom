@@ -250,6 +250,8 @@ DASH = '''<!doctype html>
         background: linear-gradient(135deg,#38bdf8,#818cf8); color: #0b1220; cursor: pointer; }
  .btn.ghost { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
  .btn:active { transform: scale(.98); }
+ @media (max-width: 760px) { .col.agent { order: -1; } .col { min-width: 0; flex-basis: 100%; }
+   #goal { font-size: 16px; } .big { font-size: 56px; } }
  .plist { list-style: none; margin: 0 0 8px; padding: 0; font-size: 14px; }
  .plist li { padding: 7px 0 7px 26px; position: relative; border-bottom: 1px solid rgba(51,65,85,.6); line-height: 1.45; }
  .plist li:last-child { border-bottom: 0; }
@@ -309,11 +311,13 @@ DASH = '''<!doctype html>
    <div class="tl" id="timeline">loading...</div>
   </div>
  </div>
- <div class="col">
-  <div class="card">
+ <div class="col agent">
+  <div class="card" id="agentcard" style="border-color:#38bdf8">
    <h2>Release agent</h2>
    <input id="goal" placeholder="e.g. raise checkout_v2 rollout to 20%" value="">
    <button class="btn" onclick="plan()" id="planbtn">Analyze &amp; plan</button>
+   <button class="btn ghost" onclick="rootCause()" id="rcbtn" style="margin-left:8px">Why are errors happening?</button>
+   <div id="rcout" style="display:none;margin-top:14px"></div>
    <div id="planout" style="display:none">
     <div class="lbl">Verified facts</div><ul class="plist fact" id="facts"></ul>
     <div class="lbl">Assumptions</div><ul class="plist assume" id="assumptions"></ul>
@@ -383,6 +387,31 @@ async function plan(){
   document.getElementById('llm').textContent = 'model: ' + (lastPlan.llm || '?');
   document.getElementById('stagebtn').style.display = lastPlan.proposed_action ? 'inline-block' : 'none';
 }
+async function rootCause(){
+  const b = document.getElementById('rcbtn'), o = document.getElementById('rcout');
+  b.disabled = true; b.textContent = 'Investigating...';
+  try {
+    const r = await j('/api/root-cause', {method:'POST'});
+    if (r.error) { o.innerHTML = '<div class="mut">' + esc(r.error) + '</div>'; }
+    else {
+      const ev = (r.error_evidence||[]).map(x => '<li>' + esc(x) + '</li>').join('') || '<li>none</li>';
+      const sa = r.suggested_action ? '<span class="chip">' + esc(r.suggested_action.kind) + ' \u2192 ' + esc(r.suggested_action.pct) + '%</span>' : '<span class="mut">no action suggested</span>';
+      o.innerHTML = '<div class="lbl">Root cause</div><div class="reasoning">' + esc(r.summary||'') + '</div>' +
+        '<div class="lbl">Linked config</div><div class="reasoning">' + esc(JSON.stringify(r.linked_config)) + '</div>' +
+        '<div class="lbl">Error evidence</div><ul class="plist fact">' + ev + '</ul>' +
+        '<div class="lbl">Suggested action</div>' + sa + ' <span class="mut">model: ' + esc(r.llm||'?') + '</span>' +
+        (r.suggested_action ? '<div style="margin-top:10px"><button class="btn" onclick="useSuggestion()">Plan this rollback</button></div>' : '');
+      window.lastRC = r;
+    }
+    o.style.display = 'block';
+  } catch(e) { o.innerHTML = '<div class="mut">could not reach the agent</div>'; o.style.display = 'block'; }
+  b.disabled = false; b.textContent = 'Why are errors happening?';
+}
+function useSuggestion(){
+  const a = window.lastRC && window.lastRC.suggested_action; if (!a) return;
+  document.getElementById('goal').value = 'set checkout_v2 rollout to ' + a.pct + '%';
+  plan();
+}
 async function stagePlan(){
   if (!lastPlan) return;
   const r = await j('/api/plan/stage', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({plan: lastPlan})});
@@ -439,6 +468,14 @@ def api_plan():
         return jsonify(error='goal too long (max 2000 chars)'), 400
     p = AG.plan(goal)
     return jsonify(p)
+
+@app.route('/api/root-cause', methods=['POST'])
+def api_root_cause():
+    import agent as AG
+    try:
+        return jsonify(AG.root_cause())
+    except Exception as e:
+        return jsonify(error=f'root-cause analysis unavailable: {str(e)[:120]}'), 502
 
 @app.route('/api/plan/stage', methods=['POST'])
 def api_plan_stage():
