@@ -54,6 +54,33 @@ async function approve(){ await fetch('/api/approval/'+aid+'/approve', {method:'
 tick(); setInterval(tick, 2000);
 </script>'''
 
+
+@app.route('/')
+def home():
+    return ('<meta name=viewport content="width=device-width,initial-scale=1">'
+            '<title>FlagPilot control plane</title>'
+            '<body style="font-family:system-ui;margin:24px;max-width:520px">'
+            '<h2>FlagPilot control plane</h2>'
+            '<p>Stages flag changes, issues single-use expiring approval links, '
+            'and executes only after a human approves. The worker process is the only writer.</p>'
+            '<ul><li><a href="/api/worker-status">/api/worker-status</a></li></ul>')
+
+@app.route('/api/stage', methods=['POST'])
+def stage():
+    """Create an approval for an intended change. The caller must have read the
+    live config and computed expected_config_hash; the worker re-verifies it
+    before writing. Human approval is still required to execute."""
+    d = request.get_json(force=True)
+    need = ('incident_id', 'flag', 'environment', 'action', 'expected_config_hash')
+    missing = [k for k in need if k not in d]
+    if missing:
+        return jsonify(error=f'missing: {missing}'), 400
+    aid = A.create(d['incident_id'], d['flag'], d['environment'],
+                   json.dumps(d['action']), d['expected_config_hash'],
+                   ttl_seconds=int(d.get('ttl_seconds', 900)))
+    J.append(d['incident_id'], 'staged', {'approval_id': aid, 'action': d['action']})
+    return jsonify(approval_id=aid, url=f'{request.url_root}approve/{aid}')
+
 @app.route('/approve/<aid>')
 def page(aid):
     return PAGE
