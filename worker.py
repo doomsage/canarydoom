@@ -1,0 +1,92 @@
+# Execution controller: the ONLY writer. Re-read, hash-compare, consume
+# atomically, journal intent, write, read back, journal result.
+# On startup: reconcile any interrupted incident BEFORE doing new work.
+import os, sys, time, json, signal
+import mgmt_api as m
+import approvals as A
+import journal as J
+
+POLL = float(os.environ.get('WORKER_POLL_SECONDS', '2'))
+SLOW = int(os.environ.get('WORKER_SLOW_MS', '0'))  # test hook: widen crash windows
+
+def log(incident, kind, **payload):
+    J.append(incident, kind, payload)
+    print(f'[worker] {incident} {kind} {json.dumps(payload, default=str)[:200]}', flush=True)
+
+def reconcile_incident(incident_id):
+    entries = J.read(incident_id)
+    intent = next((e for e in reversed(entries) if e['kind'] == 'intent'), None)
+    if not intent:
+        return
+    p = intent['payload']
+    try:
+        seg = m.segment()
+        remote_hash = m.intent_hash(seg)
+    except Exception as e:
+        log(incident_id, 'reconcile', verdict='UNKNOWN', reason=f'cannot read remote: {e}')
+        return
+    if remote_hash == p['intended_hash']:
+        log(incident_id, 'result', applied=p['action'], note='reconciled: write had landed before crash')
+    elif remote_hash == p['preflight_hash']:
+        log(incident_id, 'reconcile', verdict='RETRY', note='mutation not observed, safe to retry')
+        _execute_write(incident_id, p)
+    else:
+        log(incident_id, 'conflict', note='remote matches neither preflight nor intended; human required',
+            remote_hash=remote_hash[:16])
+
+def _execute_write(incident_id, p):
+    action = p['action']
+    pct = action['pct']
+    if SLOW: time.sleep(SLOW / 1000)  # crash window: after intent, before write
+    applied, read_back_hash = m.set_pct(pct, expect_hash=p['preflight_hash'])
+    if SLOW: time.sleep(SLOW / 1000)  # crash window: after write, before journal
+    log(incident_id, 'result', applied=action, read_back_hash=read_back_hash[:16])
+
+def execute(approval):
+    incident_id = approval['incident_id']
+    action = json.loads(approval['action'])
+    pct = action['pct']
+    try:
+        seg = m.segment()
+        h = m.intent_hash(seg)
+    except Exception as e:
+        log(incident_id, 'error', note=f'pre-read failed: {e}')
+        return
+    if h != approval['expected_config_hash']:
+        A.refuse(approval['approval_id'], 'CONFIG_HASH_MISMATCH')
+        log(incident_id, 'refused', reason='CONFIG_HASH_MISMATCH',
+            expected=approval['expected_config_hash'][:16], live=h[:16])
+        return
+    J.append(incident_id, 'snapshot', {'segment': seg})
+    intended = m.intended_pct_hash(seg, pct)
+    if not A.consume(approval['approval_id']):
+        log(incident_id, 'skip', note='approval already consumed')
+        return
+    p = {'approval_id': approval['approval_id'], 'action': action,
+         'action_hash': approval['action_hash'], 'preflight_hash': h, 'intended_hash': intended}
+    log(incident_id, 'intent', **p)
+    try:
+        _execute_write(incident_id, p)
+    except Exception as e:
+        log(incident_id, 'error', note=f'write failed before confirmation: {e}')
+
+def pending():
+    c = A._c()  # ensures the approvals table exists
+    rows = c.execute('''SELECT approval_id FROM approvals
+                        WHERE approved=1 AND consumed=0 AND refused IS NULL AND expires_at>?''',
+                     (time.time(),)).fetchall()
+    c.close()
+    return [r[0] for r in rows]
+
+def main():
+    print('[worker] start, reconciling', flush=True)
+    for inc in J.find_interrupted():
+        reconcile_incident(inc)
+    while True:
+        for aid in pending():
+            a = A.get(aid)
+            if a: execute(a)
+        time.sleep(POLL)
+
+if __name__ == '__main__':
+    main()

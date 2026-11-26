@@ -72,3 +72,56 @@ if __name__ == '__main__':
         print('ERROR: mismatch not caught')
     except RuntimeError as e:
         print('mismatch refusal ok:', e)
+
+FLAG_NAME = 'checkout_v2'
+ENV_KEY = None  # resolved lazily; client-side env key is not needed for MGMT reads
+
+def feature():
+    r = requests.get(f'{API}/projects/{PID}/features/', headers=H, timeout=20)
+    r.raise_for_status()
+    feats = r.json()['results'] if isinstance(r.json(), dict) else r.json()
+    return next(f for f in feats if f['name'] == FLAG_NAME)
+
+def identity_overrides(feature_id):
+    f = feature()
+    # Flagsmith marks flags that have identity overrides; the edge-identities
+    # list is paged per environment, so use the flag's marker first.
+    if not f.get('num_identity_overrides'):
+        return []
+    envs = requests.get(f'{API}/environments/?project={PID}', headers=H, timeout=20).json()
+    env_key = (envs['results'] if isinstance(envs, dict) else envs)[0]['api_key']
+    r = requests.get(f'{API}/environments/{env_key}/edge-identities/?feature={feature_id}',
+                     headers=H, timeout=20)
+    if r.status_code != 200:
+        return [{'unreadable': True}]
+    return r.json().get('results', [])
+
+def feature_states():
+    envs = requests.get(f'{API}/environments/?project={PID}', headers=H, timeout=20).json()
+    env_key = (envs['results'] if isinstance(envs, dict) else envs)[0]['api_key']
+    f = feature()
+    r = requests.get(f'{API}/environments/{env_key}/featurestates/?feature={f["id"]}',
+                     headers=H, timeout=20)
+    r.raise_for_status()
+    return r.json()['results'] if isinstance(r.json(), dict) else r.json()
+
+def intended_pct_hash(seg, pct):
+    # the intent hash the segment WOULD have after a set_pct(pct): same tree,
+    # only the PERCENTAGE_SPLIT value changed. Used by the reconcile gate.
+    import copy
+    body = copy.deepcopy({'name': seg['name'], 'description': seg.get('description'),
+                          'rules': seg['rules']})
+    def fix(rules):
+        for r in rules:
+            for c in r.get('conditions', []):
+                if c.get('operator') == 'PERCENTAGE_SPLIT':
+                    c['value'] = str(pct)
+            fix(r.get('rules', []) or [])
+    fix(body['rules'])
+    return intent_hash(body)
+
+def tags_by_id():
+    r = requests.get(f'{API}/projects/{PID}/tags/', headers=H, timeout=20)
+    r.raise_for_status()
+    tags = r.json()['results'] if isinstance(r.json(), dict) else r.json()
+    return {t['id']: t.get('name') or t.get('label') for t in tags}
