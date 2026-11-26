@@ -70,5 +70,15 @@ def checkout():
     if err: body['error'] = err
     return jsonify(body), status
 
+
+@app.route('/events')
+def events():
+    since = float(request.args.get('since', '0'))
+    c = db()
+    rows = c.execute('SELECT request_id,ts,identity,endpoint,flag_enabled,timeout_ms,latency_ms,status,error FROM events WHERE ts>? ORDER BY ts LIMIT 5000', (since,)).fetchall()
+    c.close()
+    cols = ['request_id','ts','identity','endpoint','flag_enabled','timeout_ms','latency_ms','status','error']
+    return jsonify(events=[dict(zip(cols, r)) for r in rows])
+
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=8100, threaded=True)
