@@ -57,13 +57,16 @@ def _gemini_call(prompt):
     body = {'contents': [{'parts': [{'text': prompt}]}],
             'generationConfig': {'response_mime_type': 'application/json', 'temperature': 0.2}}
     last = None
+    deadline = time.time() + 50  # overall budget so the UI never waits minutes
     for model in GEMINI_CHAIN:
+        if time.time() > deadline:
+            break
         url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}'
         for attempt in range(3):
             try:
                 req = urllib.request.Request(url, data=json.dumps(body).encode(),
                                              headers={'Content-Type': 'application/json'})
-                with urllib.request.urlopen(req, timeout=40) as r:
+                with urllib.request.urlopen(req, timeout=max(5, min(20, deadline - time.time()))) as r:
                     out = json.load(r)
                 text = out['candidates'][0]['content']['parts'][0]['text']
                 parsed = json.loads(text)
