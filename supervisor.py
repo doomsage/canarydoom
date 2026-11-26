@@ -76,10 +76,11 @@ def stage():
     if missing:
         return jsonify(error=f'missing: {missing}'), 400
     aid = A.create(d['incident_id'], d['flag'], d['environment'],
-                   json.dumps(d['action']), d['expected_config_hash'],
+                   d['action'], d['expected_config_hash'],
                    ttl_seconds=int(d.get('ttl_seconds', 900)))
     J.append(d['incident_id'], 'staged', {'approval_id': aid, 'action': d['action']})
-    return jsonify(approval_id=aid, url=f'{request.url_root}approve/{aid}')
+    root = request.url_root.replace('http://', 'https://', 1)
+    return jsonify(approval_id=aid, url=f'{root}approve/{aid}')
 
 @app.route('/approve/<aid>')
 def page(aid):
