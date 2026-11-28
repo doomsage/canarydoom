@@ -4,3 +4,8 @@
 __pycache__/
 .env
 deploy_key
+venv/
+*.log
+c25.json
+cohort_now.json
+deploy_key.pub
