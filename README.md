@@ -44,6 +44,13 @@ eyes, all at once:
    holds the percentage split; FlagPilot proposes changes to that one value,
    nothing else. The policy engine refuses identity overrides and shadowing
    segment overrides on managed flags.
+5. **Experiments are provisioned by API, not by clicking.** The demo app also
+   serves a multivariate flag, `checkout_layout` (control/treatment variants).
+   From the dashboard, FlagPilot creates the metric, the experiment, its
+   50/50 rollout, and starts it, all through the Management API
+   (`experiments.py`). The demo app stamps the variant on every telemetry
+   event and posts error events to the Flagsmith events endpoint, and the
+   dashboard reads the experiment's results back.
 
 ## Architecture
 

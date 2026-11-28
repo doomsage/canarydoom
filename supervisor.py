@@ -5,6 +5,7 @@ from flask import Flask, request, jsonify, abort
 import approvals as A
 import journal as J
 import mgmt_api as m
+import experiments as X
 A_FLAG = os.environ.get('FLAGPILOT_FLAG', 'checkout_v2')
 # demo-scale bake time (code default for a real deployment is 1800s)
 os.environ.setdefault('FLAGPILOT_MIN_BAKE_S', '20')
@@ -401,6 +402,14 @@ DASH = '''<!doctype html>
    <div id="appr"><span class="mut">none</span></div>
   </div>
   <div class="card">
+   <h2>A/B experiment &middot; <span id="exflag">checkout_layout</span></h2>
+   <div id="exbody"><span class="mut">checking...</span></div>
+   <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap">
+    <input id="exhyp" placeholder="hypothesis, e.g. treatment layout cuts the error rate" style="flex:1;min-width:180px">
+    <button class="btn ghost" onclick="provisionExp()" id="exbtn">Provision via API</button>
+   </div>
+  </div>
+  <div class="card">
    <h2>Audit timeline</h2>
    <div class="tl" id="timeline"><div class="e"><span class="skel" style="width:90%;height:12px"></span><br><span class="skel" style="width:60%;height:10px;margin-top:6px"></span></div><div class="e"><span class="skel" style="width:80%;height:12px"></span><br><span class="skel" style="width:50%;height:10px;margin-top:6px"></span></div></div>
   </div>
@@ -450,7 +459,7 @@ async function j(u, opt){
   if (!opt.signal) { const ctl = new AbortController(); opt.signal = ctl.signal; tm = setTimeout(() => ctl.abort(), 75000); }
   try { const r = await fetch(u, opt); return await r.json(); } finally { if (tm) clearTimeout(tm); }
 }
-const KIND_LABEL = {staged:'staged', approved:'approved', approve_failed:'approve failed', snapshot:'snapshot', intent:'intent', result:'applied', recovery:'recovery', refused:'refused', error:'error', conflict:'conflict', reconcile:'reconcile', worker_restart:'worker restart', worker_exit:'worker exit', worker_spawn_error:'worker error'};
+const KIND_LABEL = {experiment_provisioned:'experiment provisioned', staged:'staged', approved:'approved', approve_failed:'approve failed', snapshot:'snapshot', intent:'intent', result:'applied', recovery:'recovery', refused:'refused', error:'error', conflict:'conflict', reconcile:'reconcile', worker_restart:'worker restart', worker_exit:'worker exit', worker_spawn_error:'worker error'};
 function humanEv(e){
   const p = e.payload || {}, a = p.action || p.applied || {};
   const act = a.kind ? (a.kind === 'set_rollout_pct' ? 'rollout to ' + a.pct + '%' : a.kind) : '';
@@ -467,6 +476,7 @@ function humanEv(e){
       return v + n + '.';
     }
     case 'refused': return 'Refused: ' + String(p.reason || 'policy').replace(/_/g, ' ').toLowerCase() + '.';
+    case 'experiment_provisioned': return 'Provisioned a Flagsmith experiment by API: ' + (p.name || '') + ' (' + (p.status || '') + ').';
     case 'error': return 'Error: ' + String(p.note || p.reason || 'unknown').slice(0, 120);
     case 'worker_restart': return 'The executor restarted (' + (p.restarts || 0) + ' so far).';
     default: return Object.keys(p).length ? JSON.stringify(p).slice(0, 120) : '';
@@ -503,6 +513,39 @@ async function refresh(){
       '<div class="p" title="' + esc(JSON.stringify(e.payload)).slice(0, 600) + '">' + esc(humanEv(e)) + '</div></div>'; }).join('');
     firstLoad = false;
   } catch(e) { connFail(true); }
+  refreshExp(false);
+}
+let expLastFetch = 0;
+async function refreshExp(force){
+  const now = Date.now();
+  if (!force && now - expLastFetch < 15000) return;
+  expLastFetch = now;
+  const b = document.getElementById('exbody');
+  if (!b) return;
+  try {
+    const x = await j('/api/experiment-status');
+    if (!x || x.error) { b.innerHTML = '<span class="mut">experiment status unavailable right now</span>'; return; }
+    document.getElementById('exflag').textContent = x.flag || 'checkout_layout';
+    if (!x.experiment) { b.innerHTML = '<span class="mut">No experiment yet. Type a hypothesis and provision one: metric, rollout and start are all created through the Flagsmith Management API.</span>'; return; }
+    const e = x.experiment;
+    let html = '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="pill ' + (e.status === 'running' ? 'ok' : '') + '" style="' + (e.status === 'running' ? '' : 'background:rgba(148,163,184,.14);color:#94a3b8') + '">' + esc(e.status) + '</span><b>' + esc(e.name) + '</b></div>';
+    if (e.hypothesis) html += '<div class="mut" style="margin-top:6px">' + esc(e.hypothesis) + '</div>';
+    if (x.results) html += '<details style="margin-top:8px"><summary class="mut" style="cursor:pointer">results</summary><pre class="mut" style="white-space:pre-wrap;font-size:11px">' + esc(JSON.stringify(x.results, null, 1).slice(0, 800)) + '</pre></details>';
+    else html += '<div class="mut" style="margin-top:6px">Collecting data. Exposures and error events land as the demo app serves traffic.</div>';
+    b.innerHTML = html;
+  } catch(e){}
+}
+async function provisionExp(){
+  const h = document.getElementById('exhyp');
+  const btn = document.getElementById('exbtn');
+  if (!h.value.trim()) { h.focus(); return; }
+  btn.disabled = true; btn.textContent = 'Provisioning...';
+  try {
+    const r = await j('/api/provision-experiment', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({hypothesis: h.value.trim()})});
+    if (r && r.error) alert(r.detail || r.error);
+  } catch(e){}
+  btn.disabled = false; btn.textContent = 'Provision via API';
+  refreshExp(true);
 }
 let busyN = 0, runId = 0;
 const LABELS = {planbtn:'Analyze & plan', rcbtn:'Why are errors happening?', stagebtn:'Stage for approval'};
@@ -785,6 +828,48 @@ def do_approve(aid):
     if not ok:
         return jsonify(ok=False, error='not_approvable: expired, refused or already used'), 409
     return jsonify(ok=True)
+
+_exp_cache = {'ts': 0, 'data': None}
+@app.route('/api/experiment-status')
+def experiment_status():
+    """Current experiment on the multivariate flag + its results. Cached 15s so
+    open dashboards do not hammer the Management API."""
+    now = time.time()
+    if _exp_cache['data'] is not None and now - _exp_cache['ts'] < 15:
+        return jsonify(_exp_cache['data'])
+    try:
+        ex = X.current()
+        data = {'flag': X.EXP_FLAG, 'experiment': None, 'results': None}
+        if ex:
+            data['experiment'] = {k: ex.get(k) for k in
+                                  ('id', 'name', 'hypothesis', 'status', 'started_at', 'ended_at')}
+            try:
+                data['results'] = X.results(ex['id'])
+            except Exception:
+                data['results'] = None
+        _exp_cache['ts'], _exp_cache['data'] = time.time(), data
+        return jsonify(data)
+    except Exception as e:
+        return jsonify(error='experiment status unavailable', detail=str(e)[:120]), 503
+
+@app.route('/api/provision-experiment', methods=['POST'])
+def provision_experiment():
+    d = request.get_json(force=True, silent=True) or {}
+    hypothesis = (d.get('hypothesis') or '').strip()[:400]
+    if not hypothesis:
+        return jsonify(error='hypothesis is required'), 400
+    try:
+        out = X.provision(hypothesis)
+    except Exception as e:
+        J.append('experiments', 'error', {'note': f'experiment provisioning failed: {e}'})
+        return jsonify(error='provisioning failed', detail=str(e)[:200]), 502
+    ex = out['experiment']
+    J.append('experiments', 'experiment_provisioned',
+             {'id': ex.get('id'), 'name': ex.get('name'), 'status': ex.get('status'),
+              'flag': X.EXP_FLAG, 'hypothesis': hypothesis, 'created': out['created']})
+    _exp_cache['ts'] = 0
+    return jsonify({'id': ex.get('id'), 'name': ex.get('name'), 'status': ex.get('status'),
+                    'created': out['created']})
 
 @app.route('/api/kill-worker', methods=['POST'])
 def kill_worker():

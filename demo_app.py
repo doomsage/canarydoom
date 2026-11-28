@@ -1,7 +1,7 @@
 # FlagPilot demo app: checkout service behind the checkout_v2 Flagsmith flag.
 # Server-side SDK, LOCAL evaluation. Each request evaluates once; the exact result
 # is stamped on the telemetry event. Never evaluate twice per request.
-import os, time, uuid, json, sqlite3, threading
+import os, time, uuid, json, sqlite3, threading, requests
 from flask import Flask, request, jsonify, render_template_string
 import flagsmith
 
@@ -147,6 +147,7 @@ CHECKOUT_PAGE = """<!doctype html>
   <div class="topbar">
     <h1>Checkout</h1>
     <span class="flag {{ 'on' if enabled else 'off' }}">checkout_v2: {{ 'ON' if enabled else 'OFF' }}</span>
+    <span class="badge" title="multivariate A/B flag, provisioned as a Flagsmith experiment">layout: {{ layout }}</span>
   </div>
   <p class="muted">Identity <b>{{ identity }}</b>, request <code>{{ request_id[:8] }}</code>, {{ latency_ms }} ms.</p>
   {% if error %}
@@ -189,6 +190,22 @@ CHECKOUT_PAGE = """<!doctype html>
 app = Flask(__name__)
 _fault_on = False
 _lock = threading.Lock()
+
+def _emit_metric_event(identity, variant):
+    """Best-effort experiment metric event to Flagsmith (/api/v1/events/):
+    an error on this request, tied to the identity and the A/B flag."""
+    def go():
+        try:
+            requests.post('https://api.flagsmith.com/api/v1/events/',
+                headers={'X-Environment-Key': os.environ['FS_SERVER_KEY']},
+                json={'events': [{'event': os.environ.get('FLAGPILOT_EXP_EVENT', 'checkout_error'),
+                                  'feature_name': os.environ.get('FLAGPILOT_EXP_FLAG', 'checkout_layout'),
+                                  'identifier': identity,
+                                  'timestamp': int(time.time()),
+                                  'traits': {'variant': variant}}]}, timeout=4)
+        except Exception:
+            pass
+    threading.Thread(target=go, daemon=True).start()
 
 def db():
     c = sqlite3.connect(DB, timeout=30)
@@ -266,6 +283,8 @@ def checkout():
     flags = fs.get_identity_flags(identity)          # single evaluation, stamped below
     enabled = flags.is_feature_enabled('checkout_v2')
     val = flags.get_feature_value('checkout_v2')
+    # multivariate A/B flag; the experiment assigns control/treatment per identity
+    layout = flags.get_feature_value('checkout_layout') or 'control'
     timeout_ms = None
     try:
         timeout_ms = json.loads(val).get('timeout_ms') if val else None
@@ -283,17 +302,22 @@ def checkout():
         time.sleep(0.02)  # stable v1 path
     lat = (time.time() - t0) * 1000
     payload = {'timeout_ms': timeout_ms} if enabled else {}
+    payload['layout'] = layout
+    if status >= 500:
+        _emit_metric_event(identity, layout)
     c = db()
     c.execute('INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?)',
               (rid, time.time(), identity, 'checkout', int(enabled), timeout_ms,
                round(lat, 2), status, err, json.dumps(payload)))
     c.commit(); c.close()
-    body = {'request_id': rid, 'identity': identity, 'checkout_v2': enabled}
+    body = {'request_id': rid, 'identity': identity, 'checkout_v2': enabled,
+            'checkout_layout': layout}
     if err: body['error'] = err
     if request.args.get('format') == 'json':
         return jsonify(body), status
     return render_template_string(CHECKOUT_PAGE, identity=identity, enabled=enabled,
                                   timeout_ms=timeout_ms, error=err, status=status,
+                                  layout=layout,
                                   request_id=rid, latency_ms=round(lat, 1)), status
 
 
