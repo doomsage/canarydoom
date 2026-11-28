@@ -1,4 +1,4 @@
-# Flagsmith Management API client: the ONLY writer in FlagPilot.
+# Flagsmith Management API client: the ONLY writer in CanaryDoom.
 # Pattern: read, canonical-hash, minimal mutation, write, read-back, compare.
 # Segment PUTs can replace more than intended, so we re-send the exact rule tree
 # we read, changing only the one condition value we mean to change.

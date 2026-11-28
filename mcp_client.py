@@ -31,7 +31,7 @@ def _ensure_session():
         return _session
     init, s = _post({'jsonrpc': '2.0', 'id': 0, 'method': 'initialize',
                      'params': {'protocolVersion': '2025-03-26', 'capabilities': {},
-                                'clientInfo': {'name': 'flagpilot', 'version': '0.1'}}})
+                                'clientInfo': {'name': 'canarydoom', 'version': '0.1'}}})
     _session = s
     _post({'jsonrpc': '2.0', 'method': 'notifications/initialized'}, sess=s)
     return s

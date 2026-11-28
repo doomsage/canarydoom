@@ -1,22 +1,22 @@
 # Policy engine (pure code, no LLM). Every proposed change must pass here
 # BEFORE an approval record can exist. Rules from the architecture:
-# max jump per step, min bake time, min sample, tag flagpilot:managed required,
+# max jump per step, min bake time, min sample, tag canarydoom:managed required,
 # refuse identity overrides or shadowing segment overrides, stricter for critical.
 import os
 import mgmt_api as m
 
-MANAGED_TAG = 'flagpilot:managed'
-CRITICAL_TAG = 'flagpilot:critical'
+MANAGED_TAG = 'canarydoom:managed'
+CRITICAL_TAG = 'canarydoom:critical'
 def _rules():
     # env overrides exist so the live demo can compress bake time without
     # weakening the code defaults a real deployment would ship with
     return {
-        'normal':   {'max_step_pct': int(os.environ.get('FLAGPILOT_MAX_STEP_PCT', '25')),
-                     'min_bake_seconds': int(os.environ.get('FLAGPILOT_MIN_BAKE_S', '1800')),
-                     'min_unique_identities': int(os.environ.get('FLAGPILOT_MIN_UNIQUE_IDS', '30'))},
-        'critical': {'max_step_pct': int(os.environ.get('FLAGPILOT_CRIT_MAX_STEP_PCT', '10')),
-                     'min_bake_seconds': int(os.environ.get('FLAGPILOT_CRIT_MIN_BAKE_S', '3600')),
-                     'min_unique_identities': int(os.environ.get('FLAGPILOT_CRIT_MIN_UNIQUE_IDS', '100'))},
+        'normal':   {'max_step_pct': int(os.environ.get('CANARYDOOM_MAX_STEP_PCT', '25')),
+                     'min_bake_seconds': int(os.environ.get('CANARYDOOM_MIN_BAKE_S', '1800')),
+                     'min_unique_identities': int(os.environ.get('CANARYDOOM_MIN_UNIQUE_IDS', '30'))},
+        'critical': {'max_step_pct': int(os.environ.get('CANARYDOOM_CRIT_MAX_STEP_PCT', '10')),
+                     'min_bake_seconds': int(os.environ.get('CANARYDOOM_CRIT_MIN_BAKE_S', '3600')),
+                     'min_unique_identities': int(os.environ.get('CANARYDOOM_CRIT_MIN_UNIQUE_IDS', '100'))},
     }
 
 class Refusal(Exception):

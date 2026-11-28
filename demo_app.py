@@ -1,11 +1,11 @@
-# FlagPilot demo app: checkout service behind the checkout_v2 Flagsmith flag.
+# CanaryDoom demo app: checkout service behind the checkout_v2 Flagsmith flag.
 # Server-side SDK, LOCAL evaluation. Each request evaluates once; the exact result
 # is stamped on the telemetry event. Never evaluate twice per request.
 import os, time, uuid, json, sqlite3, threading, requests
 from flask import Flask, request, jsonify, render_template_string
 import flagsmith
 
-DB = os.environ.get('FLAGPILOT_DB', 'flagpilot.db')
+DB = os.environ.get('CANARYDOOM_DB', 'canarydoom.db')
 REFRESH = int(os.environ.get('FS_REFRESH_SECONDS', '10'))
 fs = flagsmith.Flagsmith(environment_key=os.environ['FS_SERVER_KEY'],
                          enable_local_evaluation=True,
@@ -75,13 +75,13 @@ SHELL_CSS = """
   .dots i.sel { outline:2px solid #0f172a; outline-offset:1px; transform:scale(1.4); } .dots i { cursor:pointer; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 """
-NAV = """<nav><a class="brand" href="/"><span class="logo">F</span>FlagPilot</a>
+NAV = """<nav><a class="brand" href="/"><span class="logo">F</span>CanaryDoom</a>
  {% if back %}<a class="l back" href="/">&larr; Home</a>{% endif %}</nav>"""
 def page(title, body_tpl, cur='', back=True, **ctx):
     tpl = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-           '<meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }} - FlagPilot</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="FlagPilot is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="FlagPilot, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">'
+           '<meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }} - CanaryDoom</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="CanaryDoom is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="CanaryDoom, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">'
            '<style>' + SHELL_CSS + '</style></head><body><main>' + NAV + body_tpl +
-           '<footer>FlagPilot &middot; built for Toggle Wars with Flagsmith &middot; AI assistance (Instinct) disclosed</footer></main>'
+           '<footer>CanaryDoom &middot; built for Toggle Wars with Flagsmith &middot; AI assistance (Instinct) disclosed</footer></main>'
            '<script>document.querySelectorAll(".stat b").forEach(function(el){var m=el.textContent.trim().match(/^(\\d+(?:\\.\\d+)?)(%?)$/);if(!m||matchMedia("(prefers-reduced-motion: reduce)").matches)return;var to=parseFloat(m[1]),dec=m[1].indexOf(".")>-1?1:0,t0=performance.now();(function f(n){var k=Math.min(1,(n-t0)/900),e=1-Math.pow(1-k,3);el.textContent=(to*e).toFixed(dec)+m[2];if(k<1)requestAnimationFrame(f)})(t0)});</script></body></html>')
     return render_template_string(tpl, title=title, cur=cur, back=back, **ctx)
 def wants_html():
@@ -90,9 +90,9 @@ def wants_html():
 
 LANDING_BODY = """
 <div class="hero"><h1>Release features without the 3 AM panic.</h1>
- <p>FlagPilot is an AI release agent for Flagsmith. It watches live telemetry, finds the root cause when errors appear, and proposes a rollout change. A human approves it on their phone. Nothing ships without that tap.</p></div>
+ <p>CanaryDoom is an AI release agent for Flagsmith. It watches live telemetry, finds the root cause when errors appear, and proposes a rollout change. A human approves it on their phone. Nothing ships without that tap.</p></div>
 <div class="chips"><span>Flag: checkout_v2</span><span>3 safety gates</span><span>Human approval</span><span>Free tier</span></div>
-<a class="tile" href="https://flagpilot-control.onrender.com/dashboard" style="display:flex;align-items:center;gap:14px;border:1px solid #38bdf8;background:linear-gradient(135deg,#f0f9ff,#eef2ff)">
+<a class="tile" href="https://canarydoom-control.onrender.com/dashboard" style="display:flex;align-items:center;gap:14px;border:1px solid #38bdf8;background:linear-gradient(135deg,#f0f9ff,#eef2ff)">
  <span class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#fff;display:grid;place-items:center;font-weight:900;font-size:20px;flex:none">&#8594;</span>
  <span style="flex:1"><b style="font-size:17px">Go to the agent dashboard</b><small>Watch the rollout, ask the AI release agent, stage a change and approve it from your phone.</small></span></a>
 <h2 style="margin-top:20px">Explore the live demo service</h2>
@@ -110,7 +110,7 @@ CHECKOUT_PAGE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlagPilot checkout</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="FlagPilot is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="FlagPilot, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">
+<title>CanaryDoom checkout</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="CanaryDoom is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="CanaryDoom, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">
 <style>
   body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
   main { max-width: 640px; margin: 0 auto; padding: 24px 20px 48px; }
@@ -174,7 +174,7 @@ CHECKOUT_PAGE = """<!doctype html>
     <div class="row"><span>Payment flow</span><span>New one-page checkout</span></div>
     <div class="row"><span>Upstream timeout</span><span>Configured by flag value</span></div>
     {% endif %}
-    <p class="muted">Users outside the rollout cohort see this version. FlagPilot moves identities
+    <p class="muted">Users outside the rollout cohort see this version. CanaryDoom moves identities
        between the two by changing the flag percentage in Flagsmith, with human approval.</p>
   </div>
   <form method="get" action="/checkout">
@@ -198,8 +198,8 @@ def _emit_metric_event(identity, variant):
         try:
             requests.post('https://api.flagsmith.com/api/v1/events/',
                 headers={'X-Environment-Key': os.environ['FS_SERVER_KEY']},
-                json={'events': [{'event': os.environ.get('FLAGPILOT_EXP_EVENT', 'checkout_error'),
-                                  'feature_name': os.environ.get('FLAGPILOT_EXP_FLAG', 'checkout_layout'),
+                json={'events': [{'event': os.environ.get('CANARYDOOM_EXP_EVENT', 'checkout_error'),
+                                  'feature_name': os.environ.get('CANARYDOOM_EXP_FLAG', 'checkout_layout'),
                                   'identifier': identity,
                                   'timestamp': int(time.time()),
                                   'traits': {'variant': variant}}]}, timeout=4)
@@ -256,7 +256,7 @@ def health():
 @app.errorhandler(404)
 def not_found(e):
     if 'text/html' in request.headers.get('Accept', ''):
-        return page('Not found', """<h1>Page not found</h1><p class="sub">That route does not exist on this service.</p><a class="btn" href="/">Back to FlagPilot</a>"""), 404
+        return page('Not found', """<h1>Page not found</h1><p class="sub">That route does not exist on this service.</p><a class="btn" href="/">Back to CanaryDoom</a>"""), 404
     return jsonify(error='not found'), 404
 
 @app.errorhandler(405)
@@ -336,7 +336,7 @@ def events():
         errs = sum(1 for x in ev if x['status'] != 200)
         v2 = sum(1 for x in ev if x['flag_enabled'])
         recent = list(reversed(ev[-30:]))
-        return page('Events', """<h1>Events</h1><p class="sub">Telemetry recorded by this service. This is the evidence FlagPilot reads before it proposes anything.</p>
+        return page('Events', """<h1>Events</h1><p class="sub">Telemetry recorded by this service. This is the evidence CanaryDoom reads before it proposes anything.</p>
         <div class="grid"><div class="stat"><span>Requests</span><b>{{ n }}</b></div><div class="stat"><span>Unique identities</span><b>{{ u }}</b></div>
         <div class="stat"><span>On v2</span><b>{{ v2 }}</b></div><div class="stat"><span>Errors</span><b>{{ errs }}</b></div></div>
         <div class="card"><h2>Latest 30</h2>{% if recent %}<div class="tw"><table><tr><th>identity</th><th>flag</th><th>status</th><th>ms</th></tr>

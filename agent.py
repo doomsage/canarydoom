@@ -1,4 +1,4 @@
-# FlagPilot release agent. The LLM investigates and proposes; code enforces the
+# CanaryDoom release agent. The LLM investigates and proposes; code enforces the
 # rules; a human approves. The agent module has NO write credential path: its
 # only way to change anything is stage(), which creates a bound approval on the
 # control plane. All numbers in a plan come from tool calls, never from the LLM.
@@ -6,7 +6,7 @@ import json, os, re, time, urllib.request, urllib.error
 import agent_tools as T
 import mgmt_api as m
 
-CONTROL_BASE = os.environ.get('CONTROL_BASE', 'https://flagpilot-control.onrender.com')
+CONTROL_BASE = os.environ.get('CONTROL_BASE', 'https://canarydoom-control.onrender.com')
 GEMINI_KEY = os.environ.get('GEMINI_API_KEY')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
 
@@ -92,7 +92,7 @@ def _gemini_call(prompt):
     raise RuntimeError(last or 'gemini unavailable')
 
 def _gemini_plan(goal, ev):
-    prompt = (f'You are FlagPilot, a release agent for a Flagsmith-managed checkout service. '
+    prompt = (f'You are CanaryDoom, a release agent for a Flagsmith-managed checkout service. '
               f'Goal from the operator: {goal}\n\nEvidence pack (JSON, gathered live):\n'
               f'{json.dumps(ev, default=str)[:6000]}\n\n{SCHEMA_HINT}')
     return _gemini_call(prompt)
@@ -108,7 +108,7 @@ def _sanity(goal, p):
     why = None
     nums = [int(x) for x in re.findall(r'(\d{1,4})\s*%', goal)]
     if _DESTRUCT.search(goal):
-        why = 'FlagPilot can only change the rollout percentage of checkout_v2. It cannot delete or archive flags. Say what rollout you want instead, for example "roll back to 0%".'
+        why = 'CanaryDoom can only change the rollout percentage of checkout_v2. It cannot delete or archive flags. Say what rollout you want instead, for example "roll back to 0%".'
     elif any(n > 100 for n in nums):
         why = f'{max(nums)}% is out of range. A rollout percentage must be between 0 and 100.'
     elif not nums and not _INTENT.search(goal):
@@ -199,7 +199,7 @@ def _root_cause_uncached(incident_id=None):
                 'linked_config': None, 'error_evidence': [],
                 'suggested_action': {'kind': 'set_rollout_pct', 'pct': 0} if errs.get('error_events') else None,
                 'llm': 'fallback (no GEMINI_API_KEY)', 'evidence': ev}
-    prompt = (f'You are FlagPilot investigating errors in a Flagsmith-managed checkout service. '
+    prompt = (f'You are CanaryDoom investigating errors in a Flagsmith-managed checkout service. '
               f'Link the error payloads to the exact remote config value that plausibly causes them.\n\n'
               f'Evidence pack (JSON, gathered live):\n{json.dumps(ev, default=str)[:6000]}\n\n{RC_SCHEMA}')
     brief, used = _gemini_call(prompt)

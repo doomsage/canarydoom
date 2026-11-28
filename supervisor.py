@@ -6,9 +6,9 @@ import approvals as A
 import journal as J
 import mgmt_api as m
 import experiments as X
-A_FLAG = os.environ.get('FLAGPILOT_FLAG', 'checkout_v2')
+A_FLAG = os.environ.get('CANARYDOOM_FLAG', 'checkout_v2')
 # demo-scale bake time (code default for a real deployment is 1800s)
-os.environ.setdefault('FLAGPILOT_MIN_BAKE_S', '20')
+os.environ.setdefault('CANARYDOOM_MIN_BAKE_S', '20')
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024
@@ -44,7 +44,7 @@ def watchdog():
 PAGE = '''<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlagPilot approval</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="FlagPilot is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="FlagPilot, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">
+<title>CanaryDoom approval</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="CanaryDoom is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="CanaryDoom, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">
 <style>
  * { box-sizing: border-box; }
  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; min-height: 100vh;
@@ -95,7 +95,7 @@ PAGE = '''<!doctype html>
  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style></head><body>
 <div class="card">
- <div class="brand"><div class="logo">F</div><b>FlagPilot</b><span class="sub">human approval</span></div>
+ <div class="brand"><div class="logo">F</div><b>CanaryDoom</b><span class="sub">human approval</span></div>
  <div class="status st-wait" id="s">loading...</div>
  <div class="action-label">Proposed change</div>
  <div class="action" id="act">-</div>
@@ -215,7 +215,7 @@ def _recent_unique_ids(window_s=3600):
     # distinct identities in the demo app's recent telemetry; the policy engine's
     # minimum-sample rule reads this, so it is real evidence, not a constant
     import urllib.request as U
-    app_base = os.environ.get('APP_BASE', 'https://flagpilot-2dtm.onrender.com')
+    app_base = os.environ.get('APP_BASE', 'https://canarydoom.onrender.com')
     with U.urlopen(f'{app_base}/events?since={time.time() - window_s}', timeout=20) as r:
         ev = json.load(r).get('events', [])
     return len({e.get('identity') for e in ev})
@@ -260,7 +260,7 @@ def stage():
 DASH = '''<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlagPilot dashboard</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="FlagPilot is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="FlagPilot, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">
+<title>CanaryDoom dashboard</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2338bdf8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%230b1220%27 font-family=%27sans-serif%27%3EF%3C/text%3E%3C/svg%3E"><meta name="theme-color" content="#0b1220"><meta name="description" content="CanaryDoom is an AI release agent for Flagsmith. It reads live telemetry, proposes a rollout change, and a human approves it on their phone."><meta property="og:title" content="CanaryDoom, an AI release agent for Flagsmith"><meta property="og:description" content="Describe a goal, review the evidence-backed plan, approve on your phone. Built for Toggle Wars (AI agents track).">
 <style>
  * { box-sizing: border-box; }
  body { font-family: -apple-system, system-ui, sans-serif; margin: 0;
@@ -373,8 +373,8 @@ DASH = '''<!doctype html>
  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style></head><body>
 <header>
- <div class="logo">F</div><h1>FlagPilot</h1>
- <a href="https://flagpilot-2dtm.onrender.com/" style="margin-left:auto;color:#38bdf8;text-decoration:none;font-size:12px;font-weight:700;border:1px solid #1e3a5f;padding:6px 12px;border-radius:999px">Demo app &#8599;</a>
+ <div class="logo">F</div><h1>CanaryDoom</h1>
+ <a href="https://canarydoom.onrender.com/" style="margin-left:auto;color:#38bdf8;text-decoration:none;font-size:12px;font-weight:700;border:1px solid #1e3a5f;padding:6px 12px;border-radius:999px">Demo app &#8599;</a>
  <span class="live" style="margin-left:12px"><span class="dot"></span>LIVE</span>
 </header>
 <div id="conn" style="display:none;margin:6px 22px 0;padding:9px 14px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);color:#fbbf24;font-size:13px">Reconnecting to the server. Free hosting can take up to a minute to wake up, this page will fill in on its own.</div>
@@ -675,7 +675,7 @@ async function stagePlan(){
 refresh(); setInterval(refresh, 3000);
 </script></body></html>'''
 
-ERR_PAGE = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FlagPilot</title>
+ERR_PAGE = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CanaryDoom</title>
 <style>body{font-family:-apple-system,system-ui,sans-serif;background:#0b1220;color:#e2e8f0;margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px}
 .l{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#0b1220;font-weight:900;display:grid;place-items:center;margin:0 auto 18px;font-size:22px}
 h1{margin:0 0 8px;font-size:24px}p{color:#94a3b8;margin:0 0 22px}a{display:inline-block;padding:12px 22px;border-radius:12px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#0b1220;font-weight:800;text-decoration:none}</style></head>
@@ -742,7 +742,7 @@ def _cohort_cached():
     if now - _cohort_cache['ts'] < 8 and _cohort_cache['data'] is not None:
         return _cohort_cache['data']
     try:
-        app_base = os.environ.get('APP_BASE', 'https://flagpilot-2dtm.onrender.com')
+        app_base = os.environ.get('APP_BASE', 'https://canarydoom.onrender.com')
         with urllib.request.urlopen(f'{app_base}/cohort-probe', timeout=20) as r:
             _cohort_cache['data'] = json.load(r)
             _cohort_cache['ts'] = now

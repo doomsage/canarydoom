@@ -4,7 +4,7 @@
 # Three verdicts only: RECOVERED, NOT_RECOVERED, RECOVERY_UNKNOWN.
 import json, os, time, urllib.request
 
-APP_BASE = os.environ.get('APP_BASE', 'https://flagpilot-2dtm.onrender.com')
+APP_BASE = os.environ.get('APP_BASE', 'https://canarydoom.onrender.com')
 MIN_REQ = int(os.environ.get('GATE_MIN_REQ', '40'))
 MIN_IDS = int(os.environ.get('GATE_MIN_IDS', '20'))
 ERR_ABS = float(os.environ.get('ERR_ABS', '0.02'))   # post-recovery error rate must be <= 2%

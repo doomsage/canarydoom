@@ -1,9 +1,9 @@
-# FlagPilot
+# CanaryDoom
 
 An AI release agent for Flagsmith that never ships a change without a human tap.
 
 Describe a goal in plain words ("checkout errors are spiking, make it stop").
-FlagPilot gathers live evidence, proposes a concrete flag change, and waits.
+CanaryDoom gathers live evidence, proposes a concrete flag change, and waits.
 A human reviews the plan on their phone and approves or rejects it.
 Only then does the executor touch Flagsmith, and it proves the change landed
 before it calls the job done.
@@ -12,8 +12,8 @@ Built for **Toggle Wars** (WeMakeDevs x Flagsmith hackathon, Track 2, AI agents)
 
 **Live demo**
 
-- Demo checkout app: https://flagpilot-2dtm.onrender.com
-- Control-plane dashboard: https://flagpilot-control.onrender.com/dashboard
+- Demo checkout app: https://canarydoom.onrender.com
+- Control-plane dashboard: https://canarydoom-control.onrender.com/dashboard
 
 Both run on free Render instances, so the first request can take up to a
 minute while they wake up.
@@ -41,12 +41,12 @@ eyes, all at once:
    management key and has no write path at all. Every number in a proposed
    plan comes from a tool call, never from the model.
 4. **Segments carry the rollout policy.** The `checkout_v2_rollout` segment
-   holds the percentage split; FlagPilot proposes changes to that one value,
+   holds the percentage split; CanaryDoom proposes changes to that one value,
    nothing else. The policy engine refuses identity overrides and shadowing
    segment overrides on managed flags.
 5. **Experiments are provisioned by API, not by clicking.** The demo app also
    serves a multivariate flag, `checkout_layout` (control/treatment variants).
-   From the dashboard, FlagPilot creates the metric, the experiment, its
+   From the dashboard, CanaryDoom creates the metric, the experiment, its
    50/50 rollout, and starts it, all through the Management API
    (`experiments.py`). The demo app stamps the variant on every telemetry
    event and posts error events to the Flagsmith events endpoint, and the
@@ -101,7 +101,7 @@ Design rules that make it crash-safe:
   recorded after the change decides between RECOVERED, NOT_RECOVERED, and
   RECOVERY_UNKNOWN. Three verdicts, no vibes.
 - **The policy engine is pure code.** No LLM. Max jump per step, minimum bake
-  time, minimum sample sizes, `flagpilot:managed` tag required, stricter
+  time, minimum sample sizes, `canarydoom:managed` tag required, stricter
   rules for critical flags.
 
 ## Setup
@@ -109,23 +109,23 @@ Design rules that make it crash-safe:
 Requirements: Python 3.10+, a free Flagsmith account, and a Gemini API key.
 
 ```bash
-git clone https://github.com/doomsage/flagpilot.git
-cd flagpilot
+git clone https://github.com/doomsage/canarydoom.git
+cd canarydoom
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 ```
 
 In Flagsmith, create a project with a multivariate-free boolean flag named
 `checkout_v2` and a segment named `checkout_v2_rollout` with a percentage
-split rule, and tag the flag `flagpilot:managed`. Then export:
+split rule, and tag the flag `canarydoom:managed`. Then export:
 
 ```bash
 export FS_SERVER_KEY=<server-side environment key>   # demo app SDK
 export FS_MGMT_KEY=<Flagsmith management API key>    # the only write credential
 export FS_PROJECT_ID=<your Flagsmith project id>
 export GEMINI_API_KEY=<Gemini API key>
-export FLAGPILOT_FLAG=checkout_v2
-export FLAGPILOT_SEGMENT=checkout_v2_rollout
+export CANARYDOOM_FLAG=checkout_v2
+export CANARYDOOM_SEGMENT=checkout_v2_rollout
 ```
 
 Run the three pieces:

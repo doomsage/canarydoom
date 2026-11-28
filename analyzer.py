@@ -2,7 +2,7 @@
 # Gates: minimum requests AND minimum unique identities per cohort, N consecutive
 # breach windows, and only events newer than the last rollout change.
 import sqlite3, time, json, os
-DB = os.environ.get('FLAGPILOT_DB', 'flagpilot.db')
+DB = os.environ.get('CANARYDOOM_DB', 'canarydoom.db')
 MIN_REQ = int(os.environ.get('GATE_MIN_REQ', '40'))
 MIN_IDS = int(os.environ.get('GATE_MIN_IDS', '20'))
 WINDOW_S = int(os.environ.get('WINDOW_SECONDS', '60'))

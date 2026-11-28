@@ -5,10 +5,10 @@
 import os, requests
 import mgmt_api as m
 
-EXP_FLAG = os.environ.get('FLAGPILOT_EXP_FLAG', 'checkout_layout')
-EXP_NAME = os.environ.get('FLAGPILOT_EXP_NAME', 'checkout_layout A/B')
-METRIC_NAME = os.environ.get('FLAGPILOT_EXP_METRIC', 'checkout error rate')
-METRIC_EVENT = os.environ.get('FLAGPILOT_EXP_EVENT', 'checkout_error')
+EXP_FLAG = os.environ.get('CANARYDOOM_EXP_FLAG', 'checkout_layout')
+EXP_NAME = os.environ.get('CANARYDOOM_EXP_NAME', 'checkout_layout A/B')
+METRIC_NAME = os.environ.get('CANARYDOOM_EXP_METRIC', 'checkout error rate')
+METRIC_EVENT = os.environ.get('CANARYDOOM_EXP_EVENT', 'checkout_error')
 
 
 def _feature():

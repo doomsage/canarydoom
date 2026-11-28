@@ -3,7 +3,7 @@
 # an approval_id. LLM never sees this write path.
 import os, json, time, uuid, sqlite3, hashlib
 
-DB = os.environ.get('FLAGPILOT_JOURNAL_DB', 'flagpilot-journal.db')
+DB = os.environ.get('CANARYDOOM_JOURNAL_DB', 'canarydoom-journal.db')
 
 def _c():
     c = sqlite3.connect(DB, timeout=30)

@@ -2,7 +2,7 @@
 # Every state change and every step of a write is journaled BEFORE it matters.
 import os, json, time, sqlite3
 
-DB = os.environ.get('FLAGPILOT_JOURNAL_DB', 'flagpilot-journal.db')
+DB = os.environ.get('CANARYDOOM_JOURNAL_DB', 'canarydoom-journal.db')
 
 def _c():
     c = sqlite3.connect(DB, timeout=30)
