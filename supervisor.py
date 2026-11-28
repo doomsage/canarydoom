@@ -95,7 +95,7 @@ PAGE = '''<!doctype html>
  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style></head><body>
 <div class="card">
- <div class="brand"><div class="logo">F</div><b>CanaryDoom</b><span class="sub">human approval</span></div>
+ <div class="brand"><div class="logo">C</div><b>CanaryDoom</b><span class="sub">human approval</span></div>
  <div class="status st-wait" id="s">loading...</div>
  <div class="action-label">Proposed change</div>
  <div class="action" id="act">-</div>
@@ -373,7 +373,7 @@ DASH = '''<!doctype html>
  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style></head><body>
 <header>
- <div class="logo">F</div><h1>CanaryDoom</h1>
+ <div class="logo">C</div><h1>CanaryDoom</h1>
  <a href="https://canarydoom.onrender.com/" style="margin-left:auto;color:#38bdf8;text-decoration:none;font-size:12px;font-weight:700;border:1px solid #1e3a5f;padding:6px 12px;border-radius:999px">Demo app &#8599;</a>
  <span class="live" style="margin-left:12px"><span class="dot"></span>LIVE</span>
 </header>
@@ -679,7 +679,7 @@ ERR_PAGE = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <style>body{font-family:-apple-system,system-ui,sans-serif;background:#0b1220;color:#e2e8f0;margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px}
 .l{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#0b1220;font-weight:900;display:grid;place-items:center;margin:0 auto 18px;font-size:22px}
 h1{margin:0 0 8px;font-size:24px}p{color:#94a3b8;margin:0 0 22px}a{display:inline-block;padding:12px 22px;border-radius:12px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#0b1220;font-weight:800;text-decoration:none}</style></head>
-<body><div><div class="l">F</div><h1>@@T@@</h1><p>@@M@@</p><a href="/dashboard">Open the dashboard</a></div></body></html>'''
+<body><div><div class="l">C</div><h1>@@T@@</h1><p>@@M@@</p><a href="/dashboard">Open the dashboard</a></div></body></html>'''
 
 @app.errorhandler(404)
 def _nf(e):

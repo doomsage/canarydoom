@@ -75,7 +75,7 @@ SHELL_CSS = """
   .dots i.sel { outline:2px solid #0f172a; outline-offset:1px; transform:scale(1.4); } .dots i { cursor:pointer; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 """
-NAV = """<nav><a class="brand" href="/"><span class="logo">F</span>CanaryDoom</a>
+NAV = """<nav><a class="brand" href="/"><span class="logo">C</span>CanaryDoom</a>
  {% if back %}<a class="l back" href="/">&larr; Home</a>{% endif %}</nav>"""
 def page(title, body_tpl, cur='', back=True, **ctx):
     tpl = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
