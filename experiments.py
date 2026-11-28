@@ -52,7 +52,10 @@ def current(environment_name='Development'):
     """The active (else latest) experiment on the experiment flag, or None."""
     ek = m.env_key(environment_name)
     f = _feature()
-    exps = [e for e in _experiments(ek) if e.get('feature') == f['id']]
+    def fid(e):
+        v = e.get('feature')
+        return v.get('id') if isinstance(v, dict) else v
+    exps = [e for e in _experiments(ek) if fid(e) == f['id']]
     if not exps:
         return None
     live = next((e for e in exps if e.get('status') in ('created', 'running', 'paused')), None)
